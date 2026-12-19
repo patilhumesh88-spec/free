@@ -9,9 +9,21 @@ if not my_api_key:
 
 client = Groq(api_key=my_api_key)
 model = "openai/gpt-oss-20b"
+temperature = 1.5
+system_prompt = (
+    "You are a worldbuilding expert who creates detailed, imaginative "
+    "magical fantasy power systems with clear rules, costs, and limitations."
+)
 role = "user"
-prompt = "Write a short poem about the anime."
-messages = [{"role": role, "content": prompt}]
+prompt = "Create a power system around space and cosmic energy "
+messages = [
+    {"role": "system", "content": system_prompt},
+    {"role": role, "content": prompt},
+]
 
-response = client.chat.completions.create(model=model, messages=messages)
+response = client.chat.completions.create(
+    model=model,
+    messages=messages,
+    temperature=temperature,
+)
 print(response.choices[0].message.content)
