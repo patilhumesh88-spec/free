@@ -1,6 +1,8 @@
 import os
+from typing import Literal
 from dotenv import load_dotenv
 from groq import Groq
+from groq.types.chat import ChatCompletionMessageParam
 
 load_dotenv()
 my_api_key = os.getenv("GROQ_API_KEY")
@@ -14,9 +16,9 @@ system_prompt = (
     "You are a worldbuilding expert who creates detailed, imaginative "
     "magical fantasy power systems with clear rules, costs, and limitations."
 )
-role = "user"
+role: Literal["user"] = "user"
 prompt = "Create a power system around space and cosmic energy "
-messages = [
+messages: list[ChatCompletionMessageParam] = [
     {"role": "system", "content": system_prompt},
     {"role": role, "content": prompt},
 ]
