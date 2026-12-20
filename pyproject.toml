@@ -11,10 +11,3 @@ dependencies = [
     "groq>=1.7.0",
     "python-dotenv>=1.2.4",
 ]
-
-[project.scripts]
-ai-engineering = "ai_engineering:main"
-
-[build-system]
-requires = ["uv_build>=0.14.0,<0.15.0"]
-build-backend = "uv_build"
