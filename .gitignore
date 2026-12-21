@@ -21,3 +21,6 @@ __pycache__/
 Thumbs.db
 .vscode/
 .idea/
+
+# Local LLM disk cache (may contain resume/JD excerpts)
+.eva_cache/
