@@ -2,13 +2,16 @@
 name = "ai-engineering"
 version = "0.1.0"
 description = "Add your description here"
-readme = "README.md"
+readme = "context.md"
 authors = [
     { name = "_humesh7", email = "patilhumesh88@gmail.com" }
 ]
 requires-python = ">=3.11"
 dependencies = [
+    "beautifulsoup4>=4.15.0",
     "groq>=1.7.0",
     "pydantic>=2.14.4",
+    "pypdf>=7.4.2",
+    "python-docx>=1.2.0",
     "python-dotenv>=1.2.4",
 ]
