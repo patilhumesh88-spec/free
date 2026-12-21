@@ -11,3 +11,9 @@ dependencies = [
     "groq>=1.7.0",
     "python-dotenv>=1.2.4",
 ]
+
+[tool.uv.workspace]
+members = [
+    "ticket_tracker",
+    "TIC_TRA",
+]
