@@ -24,7 +24,6 @@ ai-engineering/
 ├── .venv/                        # Shared root venv for all phases (gitignored)
 ├── .vscode/settings.json         # Editor config (gitignored)
 ├── AGENTS.md                     # Auto-loads context.md at session start in Antigravity
-├── COUNCIL.md                    # LLM Council methodology (5 advisors + peer review + chairman)
 ├── context.md                    # This file (renamed from README.md)
 ├── pyproject.toml                # Root uv project config (readme = "context.md")
 ├── uv.lock                       # Locked dependency versions
@@ -36,6 +35,7 @@ ai-engineering/
     ├── .gitkeep
     ├── EVA.py                    # Council-optimized Resume Evaluator (JD cache + Python scoring + batch ranking)
     ├── RES_REV.py                # Single-pass PDF/DOCX/HTML/TXT Resume Evaluator
+    ├── Harsh_Pandhe_Resume.pdf   # Local test resume (untracked — avoid committing PII)
     └── Humesh_Patil_Resume.pdf   # Local test resume (untracked — avoid committing PII)
 ```
 
@@ -102,11 +102,24 @@ Always run scripts using the root venv:
 - **Verified:** 7/7 local unit tests passed (0 API calls), live Groq smoke test with Amazon SDE-I JD (`45%`, `Moderate Match`, verbatim evidence quotes), and offline rerun (`[cached]`, 0 API calls).
 - **Future improvement idea:** Support `any_of` OR-groups in `JobChecklist` so alternatives like `"Java, Python, C++, or TypeScript"` count as 1 met requirement instead of penalizing missing alternatives.
 
+### Latest Session Checkpoint (2026-12-22 — `EVA.py` Walkthrough)
+- **Self-explanation review score:** **35% overall** (**~41%** across Sections 0–8; Section 9 CLI skipped).
+- **Strong areas:** High-level imports/libraries, main Pydantic schemas, file extractor routing (`.pdf`, `.docx`, `.html`/`.htm`, `.txt`), 3 cache helper roles, strict JSON response format, retry-after concept, single LLM call in Stage 2, and batch ranking concept.
+- **Key misconceptions clarified / gaps to revisit tomorrow:**
+  1. **Stage 3 (`L428–538`) is 100% pure Python (0 LLM calls)** — does *not* call the model again. `reconcile_category()` enforces strict 1:1 exact match & non-empty evidence, `score_evaluation()` computes normalized weighted scores (`50%` / `30%` / `20%`), and `compute_verdict()` applies hard thresholds (`>=75` / `>=45` / `<45`).
+  2. **Section 9 CLI (`L611–809`) was skipped** — `collect_resume_files()`, `parse_args()`, interactive prompt fallback, lazy `build_client()` creation on cache miss, cache-hit shortcut in `main()`, graceful RPD `break`, per-file fault isolation, and exit code `0 if evaluations else 1`.
+  3. **`call_structured_llm()` (`L242–284`)** retries the **same single model** (up to 3 total attempts) only on non-daily RPM/TPM `429`s; raises immediately on RPD. No model fallback/rotation.
+  4. **Oversized resumes (`L189–195`)** are **truncated** at `MAX_RESUME_CHARS = 24_000` with a warning (not rejected by page count).
+  5. **Other specifics:** `CACHE_DIR = Path(__file__).resolve().parent / ".eva_cache"` (`Phase 3/.eva_cache`), `ConfigDict(extra="forbid")` rejects hallucinated extra keys, `load_checklist()` handles 3 mutually exclusive modes + `RES_REV.py` key normalization, SHA-256 key hashes `PROMPT_VERSION|MODEL|namespace|payload`, `build_client()` only checks env presence (doesn't ping Groq), `is_daily_quota_error()` only inspects an already-raised `RateLimitError`, `DEFAULT_CHECKLIST` is fallback data (`str` / `list[str]`, not a system prompt or floats), and `CATEGORY_WEIGHTS` maps `str` keys to `float` weights.
+  6. **Minor details:** DOCX extracts tables too (`|`), HTML strips `script`/`style`/`noscript`, `print_batch_summary()` prevents Top-N / Lowest-N overlap when `count < 2 * top_n`, prompts use `<job_description>`/`<resume_data>` delimiters and omit pasted schema JSON + email/phone PII.
+- **Suggested next step tomorrow:** Re-read **Sections 7 & 9** of `Phase 3/EVA.py`, then explain the end-to-end data flow (`target` -> `load_checklist` -> cache check -> `extract_resume_against_checklist` -> `score_evaluation` -> output) to verify understanding.
+
 ---
 
 ## 5. Git Status & History Notes
-- **Latest pushed milestone:** `COUNCIL.md`, Council-optimized `Phase 3/EVA.py`, `.eva_cache/` gitignore rule, and updated `context.md`.
+- **Latest milestone:** Removed `COUNCIL.md`, updated `context.md` and `AGENTS.md` with the 2026-12-22 `EVA.py` walkthrough checkpoint and next steps.
 - **Commit history (previous commits, newest first):**
+  - `c0088f9` feat: add Council-optimized Phase 3 EVA.py, COUNCIL.md, and cache ignore
   - `ffa11ce` feat: add Phase 3 Resume Evaluator and context.md auto-load
   - `cc7d818` feat: fix Phase 2 json_pydantic, clean up repo, and add Phase 3
   - `eac4c3f` feat: add TIC_TRA project to uv workspace
@@ -116,7 +129,7 @@ Always run scripts using the root venv:
   - `fa13ead` Add temperature=1.5 and fantasy power system prompt to 1.py
   - `02042c0` Consolidate uv project at root and add working Groq script (1.py)
   - `4d626fa` Initial commit: add Phase 1 uv project and .gitignore
-- **Kept local / untracked:** `Phase 3/Humesh_Patil_Resume.pdf` (personal test resume — excluded from commits).
+- **Kept local / untracked:** `Phase 3/Humesh_Patil_Resume.pdf` and `Phase 3/Harsh_Pandhe_Resume.pdf` (personal test resumes — excluded from commits).
 
 ---
 
