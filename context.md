@@ -24,6 +24,7 @@ ai-engineering/
 ├── .venv/                        # Shared root venv for all phases (gitignored)
 ├── .vscode/settings.json         # Editor config (gitignored)
 ├── AGENTS.md                     # Auto-loads context.md at session start in Antigravity
+├── catchup.md                    # Friendly deep-dive map of Phase 3/EVA.py
 ├── context.md                    # This file (renamed from README.md)
 ├── pyproject.toml                # Root uv project config (readme = "context.md")
 ├── uv.lock                       # Locked dependency versions
@@ -33,8 +34,9 @@ ai-engineering/
 │   └── json_pydantic.py          # Strict JSON Schema structured output with Pydantic v2
 └── Phase 3/
     ├── .gitkeep
-    ├── EVA.py                    # Council-optimized Resume Evaluator (JD cache + Python scoring + batch ranking)
+    ├── EVA.py                    # Council-optimized Evaluator + LEGIT + ATS + opt-in classic text ReAct (--react)
     ├── RES_REV.py                # Single-pass PDF/DOCX/HTML/TXT Resume Evaluator
+    ├── Atharv_Lalage_Resume.57f005fd.pdf # Local test resume (untracked — avoid committing PII)
     ├── Harsh_Pandhe_Resume.pdf   # Local test resume (untracked — avoid committing PII)
     └── Humesh_Patil_Resume.pdf   # Local test resume (untracked — avoid committing PII)
 ```
@@ -81,17 +83,27 @@ Always run scripts using the root venv:
 - **Refusal lesson learned:** `openai/gpt-oss-20b` with `strict: True` can return plain-text refusals (`400 json_validate_failed`) if prompted as an automated hiring decider on unrelated/PII-heavy text. Keep system prompts framed as **informational parsing and comparison** with empty-list fallbacks for missing sections.
 - **Verified:** Tested on HTML, DOCX (tables + paragraphs), PDF, and live on `Phase 3/Humesh_Patil_Resume.pdf` (78%, `Strong Match`).
 
-#### `EVA.py` (Council-optimized evaluator)
-- **Core boundary:** *LLM extracts structured facts & evidence quotes; pure Python reconciles, calculates scores, assigns verdicts, caches, and ranks.*
-- **Quota efficiency:** `1 + N` calls max on first run (`--jd` parsed once, `1` call per resume), `0` calls on cached reruns via SHA-256 disk cache (`Phase 3/.eva_cache/`, gitignored).
-- **Schemas:** Strict nested Pydantic v2 (`JobChecklist`, `RequirementMatch`, `ResumeExtraction`) with **no redundant schema JSON in the prompt** and **no contact PII (`email`/`phone`) extraction**.
-- **Safety & reliability:** `<resume_data>` prompt-injection delimiters, empty-evidence rejection for `met=True`, duplicate/paraphrase reconciliation (`unmatched_checklist_items`), 24,000-char truncation guard, `Retry-After` backoff on RPM/TPM `429`, graceful stop on daily RPD exhaustion, and per-file fault isolation.
+#### `EVA.py` (Council-optimized evaluator + `LEGIT` + `ATS` + opt-in `--react`, 2,564 lines)
+- **Core boundary:** *LLM reads/reasons and quotes facts; pure Python reconciles, checks links, scores ATS readiness, calculates match percentages, assigns verdicts, caches, and ranks.*
+- **Quota efficiency:** `1 + N` calls max in default mode (`--jd` parsed once, `1` call per uncached resume, `0` extra calls for `LEGIT` & `ATS`); `0` calls on cached reruns via SHA-256 disk cache (`Phase 3/.eva_cache/`, gitignored; namespaces: `jd`, `resume`, `legit`, `react_text_resume`).
+- **Schemas:** Strict nested Pydantic v2 (`JobChecklist`, `RequirementMatch`, `ResumeExtraction`) with **no redundant schema JSON in the prompt** and **no contact PII (`email`/`phone`) extraction**, plus `ExtractedLink`, `LinkCheckResult`, `LegitReport`, `ATSScoreReport`, `ReactRunPayload`, and extended `CandidateEvaluation`.
+- **Safety & reliability:** `<job_description>` / `<resume_data>` prompt-injection delimiters, empty-evidence rejection for `met=True`, duplicate/paraphrase reconciliation (`unmatched_checklist_items`), 24,000-char truncation guard, `Retry-After` backoff on RPM/TPM `429`, graceful stop on daily RPD exhaustion, and per-file fault isolation.
+- **Hyperlink & page extraction:** Pulls hidden clickable links from PDF `/Annots` `/URI`, DOCX `w:hyperlink` XML + anchor text, and HTML `<a href>`, plus visible URLs from text (strips punctuation, skips `mailto:`/`tel:`), plus PDF page count.
+- **Tool 1 — `LEGIT` (Section 6B, pure Python stdlib, 0 deps / 0 LLM calls):** SSRF-guarded link diagnostics (`urllib` + `ipaddress` + `socket`), blocks non-HTTP schemes, localhost/private/link-local/reserved IPs on every redirect hop (max 5 hops, 5s timeout, 16 KB cap), checks HTTPS, raw IP, punycode (`xn--`), shorteners, cross-domain redirects, anchor-vs-destination mismatch, and HTML `<title>` soft-404s. Classifies `401`/`403`/`429`/`999` (e.g., LinkedIn) as `auth_or_bot_blocked` / `Unverified` (not `Broken`). Cached under `legit` (online runs only).
+- **Tool 2 — `ATS` (Section 6C, pure Python, 0 LLM calls):** Transparent 5-pillar readiness rubric (`parseability` 20, `sections` 20, `keywords` 25, `impact` 20, `contact_hygiene` 15), reported **separately** from `match_percentage`. Word-boundary keyword matching (`C++` works, `Go` won't match `Google`, `C` won't match `contact`), small `SKILL_ALIASES` map, OR-splitting (`FastAPI or Flask`), and boolean-only contact checks (no raw email/phone stored or sent to the LLM).
+- **Opt-in Classic Text ReAct Loop (Section 6D, `--react`, max 4 steps):** System prompt embeds all 7 explicit ReAct rules + fake-trace injection defense + `Thought: / Action: Tool_name(ARGUMENT) / Observation: / Final Answer:` format. Enforced in Python with `stop` sequences (with colons), tolerant markdown parser (handles `**Action:**`, backticks, quotes, multi-line `Final Answer:`), strips hallucinated `Observation:` lines, takes only the first `Action:`, repeat guard (`LEGIT()` ≡ `LEGIT("all")`, `ATS()` ≡ `ATS("full")`), single-URL `LEGIT("<url>")`, `ATS("full"|"keywords"|"sections")`, live trace (suppressed in `--json`), final strict `json_schema` `ResumeExtraction` step, and full trace caching under `react_text_resume`.
 - **Deterministic weighted scoring:** Skills `50%`, Experience `30%`, Projects `20%` (normalized automatically if a category is empty); verdict thresholds `>=75` / `>=45` / `<45`.
-- **Batch mode:** Supports single file OR folder with overlap-safe Top-N / Lowest-N ranking (`--top`, default `2`).
+- **Batch mode:** Supports single file OR folder with overlap-safe Top-N / Lowest-N ranking (`--top`, default `2`), showing `ATS XX/100` and link status tags side by side.
 - **Usage:**
   ```powershell
-  # Single resume + default checklist
+  # Default fast mode (LEGIT live + ATS, 0 extra LLM calls)
   & 'c:\Users\Lenovo\ai-engineering\.venv\Scripts\python.exe' 'c:\Users\Lenovo\ai-engineering\Phase 3\EVA.py' 'path\to\resume.pdf'
+
+  # Offline fast mode (skip live HTTP checks in LEGIT)
+  & 'c:\Users\Lenovo\ai-engineering\.venv\Scripts\python.exe' 'c:\Users\Lenovo\ai-engineering\Phase 3\EVA.py' 'path\to\resume.pdf' --no-network
+
+  # Opt-in classic text ReAct loop with live trace
+  & 'c:\Users\Lenovo\ai-engineering\.venv\Scripts\python.exe' 'c:\Users\Lenovo\ai-engineering\Phase 3\EVA.py' 'path\to\resume.pdf' --react --no-network
 
   # Folder batch + raw JD file (cached)
   & 'c:\Users\Lenovo\ai-engineering\.venv\Scripts\python.exe' 'c:\Users\Lenovo\ai-engineering\Phase 3\EVA.py' 'resumes\' --jd 'jd.txt' --top 2
@@ -99,26 +111,25 @@ Always run scripts using the root venv:
   # Custom HR JSON / JSON-only / bypass cache
   & 'c:\Users\Lenovo\ai-engineering\.venv\Scripts\python.exe' 'c:\Users\Lenovo\ai-engineering\Phase 3\EVA.py' 'resume.pdf' --hr-json 'hr.json' --json --no-cache
   ```
-- **Verified:** 7/7 local unit tests passed (0 API calls), live Groq smoke test with Amazon SDE-I JD (`45%`, `Moderate Match`, verbatim evidence quotes), and offline rerun (`[cached]`, 0 API calls).
-- **Future improvement idea:** Support `any_of` OR-groups in `JobChecklist` so alternatives like `"Java, Python, C++, or TypeScript"` count as 1 met requirement instead of penalizing missing alternatives.
+- **Verified:** `py_compile` passed; all offline tests passed (0 API calls) covering SSRF guards, hyperlink extraction, offline & mocked `LEGIT`, `ATS` word-boundaries/aliases/no-PII, classic ReAct parser (`**Action:**`, Rule #3 truncation, fake `Observation:` stripping, repeat guard, trace suppression, 0-call cache hit), and `--help`.
+- **Future improvement idea:** Support `any_of` OR-groups in Stage 3 `JobChecklist` scoring (currently OR-splitting is in `ATS` keyword matching only), save unit tests into a committed `tests/` folder, and deduplicate double cache-key checks on misses.
 
-### Latest Session Checkpoint (2026-12-22 — `EVA.py` Walkthrough)
-- **Self-explanation review score:** **35% overall** (**~41%** across Sections 0–8; Section 9 CLI skipped).
-- **Strong areas:** High-level imports/libraries, main Pydantic schemas, file extractor routing (`.pdf`, `.docx`, `.html`/`.htm`, `.txt`), 3 cache helper roles, strict JSON response format, retry-after concept, single LLM call in Stage 2, and batch ranking concept.
-- **Key misconceptions clarified / gaps to revisit tomorrow:**
-  1. **Stage 3 (`L428–538`) is 100% pure Python (0 LLM calls)** — does *not* call the model again. `reconcile_category()` enforces strict 1:1 exact match & non-empty evidence, `score_evaluation()` computes normalized weighted scores (`50%` / `30%` / `20%`), and `compute_verdict()` applies hard thresholds (`>=75` / `>=45` / `<45`).
-  2. **Section 9 CLI (`L611–809`) was skipped** — `collect_resume_files()`, `parse_args()`, interactive prompt fallback, lazy `build_client()` creation on cache miss, cache-hit shortcut in `main()`, graceful RPD `break`, per-file fault isolation, and exit code `0 if evaluations else 1`.
-  3. **`call_structured_llm()` (`L242–284`)** retries the **same single model** (up to 3 total attempts) only on non-daily RPM/TPM `429`s; raises immediately on RPD. No model fallback/rotation.
-  4. **Oversized resumes (`L189–195`)** are **truncated** at `MAX_RESUME_CHARS = 24_000` with a warning (not rejected by page count).
-  5. **Other specifics:** `CACHE_DIR = Path(__file__).resolve().parent / ".eva_cache"` (`Phase 3/.eva_cache`), `ConfigDict(extra="forbid")` rejects hallucinated extra keys, `load_checklist()` handles 3 mutually exclusive modes + `RES_REV.py` key normalization, SHA-256 key hashes `PROMPT_VERSION|MODEL|namespace|payload`, `build_client()` only checks env presence (doesn't ping Groq), `is_daily_quota_error()` only inspects an already-raised `RateLimitError`, `DEFAULT_CHECKLIST` is fallback data (`str` / `list[str]`, not a system prompt or floats), and `CATEGORY_WEIGHTS` maps `str` keys to `float` weights.
-  6. **Minor details:** DOCX extracts tables too (`|`), HTML strips `script`/`style`/`noscript`, `print_batch_summary()` prevents Top-N / Lowest-N overlap when `count < 2 * top_n`, prompts use `<job_description>`/`<resume_data>` delimiters and omit pasted schema JSON + email/phone PII.
-- **Suggested next step tomorrow:** Re-read **Sections 7 & 9** of `Phase 3/EVA.py`, then explain the end-to-end data flow (`target` -> `load_checklist` -> cache check -> `extract_resume_against_checklist` -> `score_evaluation` -> output) to verify understanding.
+### Latest Session Checkpoint (2026-12-23 / 2026-12-24 — `catchup.md`, `LEGIT`, `ATS`, & Classic Text ReAct)
+- **Completed:**
+  1. Created and updated [catchup.md](catchup.md) — friendly deep-dive guide covering all sections of `EVA.py`.
+  2. Added pure-Python `LEGIT` link diagnostics (SSRF-safe stdlib HTTP/redirect/soft-404/anchor checker, hidden PDF/DOCX/HTML hyperlink extraction, bot-wall honesty, online-only cache).
+  3. Added pure-Python 5-pillar `ATS` readiness scorer (separate from `match_percentage`, word-boundary + alias keyword coverage, boolean-only contact hygiene).
+  4. Added opt-in `--react` classic text ReAct loop (`Thought: / Action: Tool_name(ARGUMENT) / Observation: / Final Answer:`) with 7 rules, stop sequences, tolerant markdown parser, repeat guard, live trace (suppressed in `--json`), final strict JSON extraction, and `react_text_resume` caching.
+  5. Verified offline with `py_compile`, classic ReAct suite, and regression checks (0 API calls used).
+- **Local `.eva_cache/` state:** `1` `jd`, `2` `legit`, `4` `resume` cached files (gitignored).
+- **Suggested next step:** Run a live smoke test of `EVA.py <resume.pdf> --react` to observe `openai/gpt-oss-20b` executing `LEGIT` and `ATS` step by step, then optionally commit offline unit tests under `tests/` and add `any_of` OR-groups to Stage 3 scoring.
 
 ---
 
 ## 5. Git Status & History Notes
-- **Latest milestone:** Removed `COUNCIL.md`, updated `context.md` and `AGENTS.md` with the 2026-12-22 `EVA.py` walkthrough checkpoint and next steps.
+- **Latest milestone (2026-12-24):** Added `catchup.md`, pure-Python `LEGIT` & `ATS` tools, and opt-in classic text ReAct (`--react`) to `Phase 3/EVA.py`; updated `context.md` and `AGENTS.md`.
 - **Commit history (previous commits, newest first):**
+  - `dac6196` docs: update context.md and AGENTS.md with EVA review checkpoint; remove COUNCIL.md
   - `c0088f9` feat: add Council-optimized Phase 3 EVA.py, COUNCIL.md, and cache ignore
   - `ffa11ce` feat: add Phase 3 Resume Evaluator and context.md auto-load
   - `cc7d818` feat: fix Phase 2 json_pydantic, clean up repo, and add Phase 3
@@ -129,7 +140,7 @@ Always run scripts using the root venv:
   - `fa13ead` Add temperature=1.5 and fantasy power system prompt to 1.py
   - `02042c0` Consolidate uv project at root and add working Groq script (1.py)
   - `4d626fa` Initial commit: add Phase 1 uv project and .gitignore
-- **Kept local / untracked:** `Phase 3/Humesh_Patil_Resume.pdf` and `Phase 3/Harsh_Pandhe_Resume.pdf` (personal test resumes — excluded from commits).
+- **Kept local / untracked:** `Phase 3/Humesh_Patil_Resume.pdf`, `Phase 3/Harsh_Pandhe_Resume.pdf`, and `Phase 3/Atharv_Lalage_Resume.57f005fd.pdf` (personal test resumes — excluded from commits).
 
 ---
 
