@@ -24,7 +24,7 @@ ai-engineering/
 ├── .venv/                        # Shared root venv for all phases (gitignored)
 ├── .vscode/settings.json         # Editor config (gitignored)
 ├── AGENTS.md                     # Auto-loads context.md at session start in Antigravity
-├── catchup.md                    # Friendly deep-dive map of Phase 3/EVA.py
+├── catchup.md                    # Friendly deep-dive map of Phase 3/EVA_V2.py (formerly EVA.py)
 ├── context.md                    # This file (renamed from README.md)
 ├── pyproject.toml                # Root uv project config (readme = "context.md")
 ├── uv.lock                       # Locked dependency versions
@@ -32,13 +32,15 @@ ai-engineering/
 │   └── 1.py                      # Multi-prompt Groq chat completion basics
 ├── Phase 2/
 │   └── json_pydantic.py          # Strict JSON Schema structured output with Pydantic v2
-└── Phase 3/
-    ├── .gitkeep
-    ├── EVA.py                    # Council-optimized Evaluator + LEGIT + ATS + opt-in classic text ReAct (--react)
-    ├── RES_REV.py                # Single-pass PDF/DOCX/HTML/TXT Resume Evaluator
-    ├── Atharv_Lalage_Resume.57f005fd.pdf # Local test resume (untracked — avoid committing PII)
-    ├── Harsh_Pandhe_Resume.pdf   # Local test resume (untracked — avoid committing PII)
-    └── Humesh_Patil_Resume.pdf   # Local test resume (untracked — avoid committing PII)
+├── Phase 3/
+│   ├── .gitkeep
+│   ├── EVA_V1.py                 # Single-pass PDF/DOCX/HTML/TXT Resume Evaluator (formerly RES_REV.py)
+│   ├── EVA_V2.py                 # Council-optimized Evaluator + LEGIT + ATS + opt-in classic text ReAct (--react) (formerly EVA.py)
+│   ├── Atharv_Lalage_Resume.57f005fd.pdf # Local test resume (untracked — avoid committing PII)
+│   ├── Harsh_Pandhe_Resume.pdf   # Local test resume (untracked — avoid committing PII)
+│   └── Humesh_Patil_Resume.pdf   # Local test resume (untracked — avoid committing PII)
+└── Phase 4/
+    └── .gitkeep                  # Placeholder for Phase 4 work
 ```
 
 ---
@@ -74,8 +76,8 @@ Always run scripts using the root venv:
 - Validates output in one step with `TicketDetails.model_validate_json(content)` and prints JSON + individual fields inside the loop.
 - **Historical bugs fixed:** looping over a string instead of a list (burned ~100 RPD quota), `response_foramt` typo/unused, `temperature = 1.5` on extraction, schema vs prompt key mismatch, deprecated `schema_json()`, redundant `json.loads` + `ticket(...)` call outside loop, and removed unused `TIC_TRA/` / `Phase 2/.venv/` boilerplate.
 
-### Phase 3 — Resume Evaluators (`Phase 3/RES_REV.py` & `Phase 3/EVA.py`)
-#### `RES_REV.py` (Single-pass baseline)
+### Phase 3 — Resume Evaluators (`Phase 3/EVA_V1.py` & `Phase 3/EVA_V2.py`)
+#### `EVA_V1.py` (Single-pass baseline, formerly `RES_REV.py`)
 - **Supported inputs:** `.pdf`, `.docx` (paragraphs + tables), `.html`/`.htm`, and `.txt`.
 - **Schema (`ResumeEvaluation`):** `extracted_*`, `matched_*`, `missing_*`, `match_percentage` (`0–100`, validated with `@field_validator`), `verdict` (`"Strong Match"` / `"Moderate Match"` / `"Weak Match"`), and `summary`.
 - **HR checklist:** Editable `DEFAULT_HR_REQUIREMENTS` in script, or override with `--hr-json <file.json>` (`skills`, `experience`, `projects` lists).
@@ -83,7 +85,7 @@ Always run scripts using the root venv:
 - **Refusal lesson learned:** `openai/gpt-oss-20b` with `strict: True` can return plain-text refusals (`400 json_validate_failed`) if prompted as an automated hiring decider on unrelated/PII-heavy text. Keep system prompts framed as **informational parsing and comparison** with empty-list fallbacks for missing sections.
 - **Verified:** Tested on HTML, DOCX (tables + paragraphs), PDF, and live on `Phase 3/Humesh_Patil_Resume.pdf` (78%, `Strong Match`).
 
-#### `EVA.py` (Council-optimized evaluator + `LEGIT` + `ATS` + opt-in `--react`, 2,564 lines)
+#### `EVA_V2.py` (Council-optimized evaluator + `LEGIT` + `ATS` + opt-in `--react`, formerly `EVA.py`, 2,564 lines)
 - **Core boundary:** *LLM reads/reasons and quotes facts; pure Python reconciles, checks links, scores ATS readiness, calculates match percentages, assigns verdicts, caches, and ranks.*
 - **Quota efficiency:** `1 + N` calls max in default mode (`--jd` parsed once, `1` call per uncached resume, `0` extra calls for `LEGIT` & `ATS`); `0` calls on cached reruns via SHA-256 disk cache (`Phase 3/.eva_cache/`, gitignored; namespaces: `jd`, `resume`, `legit`, `react_text_resume`).
 - **Schemas:** Strict nested Pydantic v2 (`JobChecklist`, `RequirementMatch`, `ResumeExtraction`) with **no redundant schema JSON in the prompt** and **no contact PII (`email`/`phone`) extraction**, plus `ExtractedLink`, `LinkCheckResult`, `LegitReport`, `ATSScoreReport`, `ReactRunPayload`, and extended `CandidateEvaluation`.
@@ -97,32 +99,39 @@ Always run scripts using the root venv:
 - **Usage:**
   ```powershell
   # Default fast mode (LEGIT live + ATS, 0 extra LLM calls)
-  & 'c:\Users\Lenovo\ai-engineering\.venv\Scripts\python.exe' 'c:\Users\Lenovo\ai-engineering\Phase 3\EVA.py' 'path\to\resume.pdf'
+  & 'c:\Users\Lenovo\ai-engineering\.venv\Scripts\python.exe' 'c:\Users\Lenovo\ai-engineering\Phase 3\EVA_V2.py' 'path\to\resume.pdf'
 
   # Offline fast mode (skip live HTTP checks in LEGIT)
-  & 'c:\Users\Lenovo\ai-engineering\.venv\Scripts\python.exe' 'c:\Users\Lenovo\ai-engineering\Phase 3\EVA.py' 'path\to\resume.pdf' --no-network
+  & 'c:\Users\Lenovo\ai-engineering\.venv\Scripts\python.exe' 'c:\Users\Lenovo\ai-engineering\Phase 3\EVA_V2.py' 'path\to\resume.pdf' --no-network
 
   # Opt-in classic text ReAct loop with live trace
-  & 'c:\Users\Lenovo\ai-engineering\.venv\Scripts\python.exe' 'c:\Users\Lenovo\ai-engineering\Phase 3\EVA.py' 'path\to\resume.pdf' --react --no-network
+  & 'c:\Users\Lenovo\ai-engineering\.venv\Scripts\python.exe' 'c:\Users\Lenovo\ai-engineering\Phase 3\EVA_V2.py' 'path\to\resume.pdf' --react --no-network
 
   # Folder batch + raw JD file (cached)
-  & 'c:\Users\Lenovo\ai-engineering\.venv\Scripts\python.exe' 'c:\Users\Lenovo\ai-engineering\Phase 3\EVA.py' 'resumes\' --jd 'jd.txt' --top 2
+  & 'c:\Users\Lenovo\ai-engineering\.venv\Scripts\python.exe' 'c:\Users\Lenovo\ai-engineering\Phase 3\EVA_V2.py' 'resumes\' --jd 'jd.txt' --top 2
 
   # Custom HR JSON / JSON-only / bypass cache
-  & 'c:\Users\Lenovo\ai-engineering\.venv\Scripts\python.exe' 'c:\Users\Lenovo\ai-engineering\Phase 3\EVA.py' 'resume.pdf' --hr-json 'hr.json' --json --no-cache
+  & 'c:\Users\Lenovo\ai-engineering\.venv\Scripts\python.exe' 'c:\Users\Lenovo\ai-engineering\Phase 3\EVA_V2.py' 'resume.pdf' --hr-json 'hr.json' --json --no-cache
   ```
 - **Verified:** `py_compile` passed; all offline tests passed (0 API calls) covering SSRF guards, hyperlink extraction, offline & mocked `LEGIT`, `ATS` word-boundaries/aliases/no-PII, classic ReAct parser (`**Action:**`, Rule #3 truncation, fake `Observation:` stripping, repeat guard, trace suppression, 0-call cache hit), and `--help`.
 - **Future improvement idea:** Support `any_of` OR-groups in Stage 3 `JobChecklist` scoring (currently OR-splitting is in `ATS` keyword matching only), save unit tests into a committed `tests/` folder, and deduplicate double cache-key checks on misses.
 
-### Latest Session Checkpoint (2026-12-23 / 2026-12-24 — `catchup.md`, `LEGIT`, `ATS`, & Classic Text ReAct)
+### Phase 4 — (Initialized)
+- Created `Phase 4/.gitkeep`. Ready for Phase 4 implementation.
+
+### Latest Session Checkpoint (2026-12-24 — `Phase 4` Created & `Phase 3` Renamed)
 - **Completed:**
-  1. Created and updated [catchup.md](catchup.md) — friendly deep-dive guide covering all sections of `EVA.py`.
+  1. Created `Phase 4/` with `.gitkeep`.
+  2. Renamed `Phase 3/RES_REV.py` → `Phase 3/EVA_V1.py` and `Phase 3/EVA.py` → `Phase 3/EVA_V2.py`.
+  3. Updated `context.md` to reflect the new layout and names.
+- **Previous milestone (2026-12-23 / 2026-12-24 — `catchup.md`, `LEGIT`, `ATS`, & Classic Text ReAct):**
+  1. Created and updated [catchup.md](catchup.md) — friendly deep-dive guide covering all sections of `EVA_V2.py` (formerly `EVA.py`).
   2. Added pure-Python `LEGIT` link diagnostics (SSRF-safe stdlib HTTP/redirect/soft-404/anchor checker, hidden PDF/DOCX/HTML hyperlink extraction, bot-wall honesty, online-only cache).
   3. Added pure-Python 5-pillar `ATS` readiness scorer (separate from `match_percentage`, word-boundary + alias keyword coverage, boolean-only contact hygiene).
   4. Added opt-in `--react` classic text ReAct loop (`Thought: / Action: Tool_name(ARGUMENT) / Observation: / Final Answer:`) with 7 rules, stop sequences, tolerant markdown parser, repeat guard, live trace (suppressed in `--json`), final strict JSON extraction, and `react_text_resume` caching.
   5. Verified offline with `py_compile`, classic ReAct suite, and regression checks (0 API calls used).
 - **Local `.eva_cache/` state:** `1` `jd`, `2` `legit`, `4` `resume` cached files (gitignored).
-- **Suggested next step:** Run a live smoke test of `EVA.py <resume.pdf> --react` to observe `openai/gpt-oss-20b` executing `LEGIT` and `ATS` step by step, then optionally commit offline unit tests under `tests/` and add `any_of` OR-groups to Stage 3 scoring.
+- **Suggested next step:** Run a live smoke test of `EVA_V2.py <resume.pdf> --react` to observe `openai/gpt-oss-20b` executing `LEGIT` and `ATS` step by step, optionally update filename references in `catchup.md` and the line 767 comment in `EVA_V2.py`, then move into Phase 4.
 
 ---
 
