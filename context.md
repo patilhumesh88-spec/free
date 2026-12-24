@@ -40,7 +40,8 @@ ai-engineering/
 │   ├── Harsh_Pandhe_Resume.pdf   # Local test resume (untracked — avoid committing PII)
 │   └── Humesh_Patil_Resume.pdf   # Local test resume (untracked — avoid committing PII)
 └── Phase 4/
-    └── .gitkeep                  # Placeholder for Phase 4 work
+    ├── .gitkeep                  # Placeholder for Phase 4 work
+    └── PROMPT_CHAINING.py        # Basic 3-step prompt chaining demo (resume -> JD -> match)
 ```
 
 ---
@@ -116,14 +117,20 @@ Always run scripts using the root venv:
 - **Verified:** `py_compile` passed; all offline tests passed (0 API calls) covering SSRF guards, hyperlink extraction, offline & mocked `LEGIT`, `ATS` word-boundaries/aliases/no-PII, classic ReAct parser (`**Action:**`, Rule #3 truncation, fake `Observation:` stripping, repeat guard, trace suppression, 0-call cache hit), and `--help`.
 - **Future improvement idea:** Support `any_of` OR-groups in Stage 3 `JobChecklist` scoring (currently OR-splitting is in `ATS` keyword matching only), save unit tests into a committed `tests/` folder, and deduplicate double cache-key checks on misses.
 
-### Phase 4 — (Initialized)
-- Created `Phase 4/.gitkeep`. Ready for Phase 4 implementation.
+### Phase 4 — Prompt Chaining (`Phase 4/PROMPT_CHAINING.py`)
+- Basic 3-step Groq prompt-chaining script: `step1_res_extract(resume)` → `step2_Job_Des_extract(job_description)` → `step3_match(candidate, jd)` with `sleep(2)` between calls.
+- Fixed minimal runtime/typing errors: `ChatCompletionMessageParam` typing on `messages`, added `resume: str` / `job_description: str` parameters, and updated line 85 call from `step2_JD_extract(JD)` to `step2_Job_Des_extract(Job_DES)`.
+- Note: `step2_Job_Des_extract` prompt wording still mentions "from the candidate resume" (left untouched per user request).
 
-### Latest Session Checkpoint (2026-12-24 — `Phase 4` Created & `Phase 3` Renamed)
+### Latest Session Checkpoint (2026-12-24 — `Phase 4/PROMPT_CHAINING.py`)
 - **Completed:**
+  1. Added `Phase 4/PROMPT_CHAINING.py` (basic 3-step prompt chaining exercise).
+  2. Fixed minimal runtime & Pylance errors (`ChatCompletionMessageParam`, missing function parameters, undefined `step2_JD_extract`/`JD` call).
+  3. Updated `context.md`.
+- **Previous milestone (2026-12-24 — `Phase 4` Created & `Phase 3` Renamed):**
   1. Created `Phase 4/` with `.gitkeep`.
   2. Renamed `Phase 3/RES_REV.py` → `Phase 3/EVA_V1.py` and `Phase 3/EVA.py` → `Phase 3/EVA_V2.py`.
-  3. Updated `context.md` to reflect the new layout and names.
+  3. Updated `context.md` and pushed (`44c9678`).
 - **Previous milestone (2026-12-23 / 2026-12-24 — `catchup.md`, `LEGIT`, `ATS`, & Classic Text ReAct):**
   1. Created and updated [catchup.md](catchup.md) — friendly deep-dive guide covering all sections of `EVA_V2.py` (formerly `EVA.py`).
   2. Added pure-Python `LEGIT` link diagnostics (SSRF-safe stdlib HTTP/redirect/soft-404/anchor checker, hidden PDF/DOCX/HTML hyperlink extraction, bot-wall honesty, online-only cache).
