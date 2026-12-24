@@ -27,6 +27,7 @@ ai-engineering/
 ├── catchup.md                    # Friendly deep-dive map of Phase 3/EVA_V2.py (formerly EVA.py)
 ├── context.md                    # This file (renamed from README.md)
 ├── pyproject.toml                # Root uv project config (readme = "context.md")
+├── STREAMING.py                  # Groq streaming completion demo (currently at root — candidate to move into a Phase folder)
 ├── uv.lock                       # Locked dependency versions
 ├── Phase 1/
 │   └── 1.py                      # Multi-prompt Groq chat completion basics
@@ -122,11 +123,20 @@ Always run scripts using the root venv:
 - Fixed minimal runtime/typing errors: `ChatCompletionMessageParam` typing on `messages`, added `resume: str` / `job_description: str` parameters, and updated line 85 call from `step2_JD_extract(JD)` to `step2_Job_Des_extract(Job_DES)`.
 - Note: `step2_Job_Des_extract` prompt wording still mentions "from the candidate resume" (left untouched per user request).
 
-### Latest Session Checkpoint (2026-12-24 — `Phase 4/PROMPT_CHAINING.py`)
+### Root Streaming Demo (`STREAMING.py`)
+- Minimal Groq streaming script using `client.chat.completions.create(model=model, messages=messages, stream=True)` and printing `chunk.choices[0].delta.content` with `flush=True`.
+- Fixed Pylance typing (`ChatCompletionMessageParam` inline on `messages`) and removed the erroneous `from groq.types import chat` import (which had shadowed `client.chat`).
+- Verified live against `openai/gpt-oss-20b` (`exit code 0`, streamed output).
+- **Cleanup note:** Currently lives at repo root instead of inside a `Phase X/` folder; has unused `import pathlib as path` and `from time import sleep`, no `if chunk.choices:` guard, and no trailing `print()`.
+
+### Latest Session Checkpoint (2026-12-24 — `STREAMING.py` & Full Folder Audit)
 - **Completed:**
+  1. Fixed `STREAMING.py` (`ChatCompletionMessageParam` typing, removed `from groq.types import chat`, switched back to `client.chat.completions.create(..., stream=True)`), verified live streaming run.
+  2. Audited all `.py` files with `ast.parse` (`6/6 OK`) and reviewed the repo for unstructured code / hygiene issues.
+  3. Updated `context.md` and `AGENTS.md`.
+- **Previous milestone (2026-12-24 — `Phase 4/PROMPT_CHAINING.py`):**
   1. Added `Phase 4/PROMPT_CHAINING.py` (basic 3-step prompt chaining exercise).
-  2. Fixed minimal runtime & Pylance errors (`ChatCompletionMessageParam`, missing function parameters, undefined `step2_JD_extract`/`JD` call).
-  3. Updated `context.md`.
+  2. Fixed minimal runtime & Pylance errors (`ChatCompletionMessageParam`, missing function parameters, undefined `step2_JD_extract`/`JD` call) and pushed (`8cfda66`).
 - **Previous milestone (2026-12-24 — `Phase 4` Created & `Phase 3` Renamed):**
   1. Created `Phase 4/` with `.gitkeep`.
   2. Renamed `Phase 3/RES_REV.py` → `Phase 3/EVA_V1.py` and `Phase 3/EVA.py` → `Phase 3/EVA_V2.py`.
@@ -140,11 +150,22 @@ Always run scripts using the root venv:
 - **Local `.eva_cache/` state:** `1` `jd`, `2` `legit`, `4` `resume` cached files (gitignored).
 - **Suggested next step:** Run a live smoke test of `EVA_V2.py <resume.pdf> --react` to observe `openai/gpt-oss-20b` executing `LEGIT` and `ATS` step by step, optionally update filename references in `catchup.md` and the line 767 comment in `EVA_V2.py`, then move into Phase 4.
 
+- **Open cleanup items from 2026-12-24 repo audit (not auto-modified):**
+  - `STREAMING.py`: at repo root (consider moving into `Phase 4/`), unused `pathlib`/`sleep` imports, no `if chunk.choices:` guard, no trailing `print()`.
+  - `Phase 4/PROMPT_CHAINING.py`: unused `pathlib` import, `step2_Job_Des_extract()` still says "from the candidate resume", `step1_res_extract()` drops experience (`3 years` vs JD's `2+ years`), minor prompt typos, no `temperature=0`, no `if __name__ == "__main__":`.
+  - `Phase 1/1.py`: dead commented-out block (lines 37–48).
+  - `Phase 2/json_pydantic.py`: sample prompt contains an email/phone string already in git history.
+  - `catchup.md` & `Phase 3/EVA_V2.py` line 767: stale references to `EVA.py` (broken link in `catchup.md`) and `RES_REV.py`.
+  - `pyproject.toml`: placeholder `description = "Add your description here"`.
+
 ---
 
 ## 5. Git Status & History Notes
-- **Latest milestone (2026-12-24):** Added `catchup.md`, pure-Python `LEGIT` & `ATS` tools, and opt-in classic text ReAct (`--react`) to `Phase 3/EVA.py`; updated `context.md` and `AGENTS.md`.
+- **Latest milestone (2026-12-24):** Added root `STREAMING.py`, trailing newline in `Phase 4/PROMPT_CHAINING.py`, full-repo syntax/hygiene audit, and updated `context.md` and `AGENTS.md`.
 - **Commit history (previous commits, newest first):**
+  - `8cfda66` feat: add Phase 4 prompt chaining script with minimal fixes and update context.md
+  - `44c9678` chore: create Phase 4, rename Phase 3 evaluators, and update context.md
+  - `707c8f8` feat: add LEGIT, ATS, and classic text ReAct (--react) to EVA.py; add catchup.md and update docs
   - `dac6196` docs: update context.md and AGENTS.md with EVA review checkpoint; remove COUNCIL.md
   - `c0088f9` feat: add Council-optimized Phase 3 EVA.py, COUNCIL.md, and cache ignore
   - `ffa11ce` feat: add Phase 3 Resume Evaluator and context.md auto-load
