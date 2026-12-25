@@ -24,3 +24,7 @@ Thumbs.db
 
 # Local LLM disk cache (may contain resume/JD excerpts)
 .eva_cache/
+
+# Node / React frontend
+node_modules/
+dist/

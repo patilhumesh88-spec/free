@@ -19,7 +19,7 @@ Single source of truth for catching up on the `ai-engineering` repository at the
 ```text
 ai-engineering/
 ├── .env                          # API keys (gitignored — never commit)
-├── .gitignore                    # Ignores .env, .venv/, __pycache__/, .vscode/, .eva_cache/
+├── .gitignore                    # Ignores .env, .venv/, __pycache__/, .vscode/, .eva_cache/, node_modules/, dist/
 ├── .python-version               # 3.11
 ├── .venv/                        # Shared root venv for all phases (gitignored)
 ├── .vscode/settings.json         # Editor config (gitignored)
@@ -27,7 +27,6 @@ ai-engineering/
 ├── catchup.md                    # Friendly deep-dive map of Phase 3/EVA_V2.py (formerly EVA.py)
 ├── context.md                    # This file (renamed from README.md)
 ├── pyproject.toml                # Root uv project config (readme = "context.md")
-├── STREAMING.py                  # Groq streaming completion demo (currently at root — candidate to move into a Phase folder)
 ├── uv.lock                       # Locked dependency versions
 ├── Phase 1/
 │   └── 1.py                      # Multi-prompt Groq chat completion basics
@@ -40,9 +39,21 @@ ai-engineering/
 │   ├── Atharv_Lalage_Resume.57f005fd.pdf # Local test resume (untracked — avoid committing PII)
 │   ├── Harsh_Pandhe_Resume.pdf   # Local test resume (untracked — avoid committing PII)
 │   └── Humesh_Patil_Resume.pdf   # Local test resume (untracked — avoid committing PII)
-└── Phase 4/
-    ├── .gitkeep                  # Placeholder for Phase 4 work
-    └── PROMPT_CHAINING.py        # Basic 3-step prompt chaining demo (resume -> JD -> match)
+├── Phase 4/
+│   ├── .gitkeep                  # Placeholder for Phase 4 work
+│   ├── PROMPT_CHAINING.py        # Basic 3-step prompt chaining demo (resume -> JD -> match)
+│   └── STREAMING.py              # Groq streaming completion demo (moved from root)
+└── Phase 5/
+    ├── api.py                    # Beginner-friendly FastAPI streaming backend (POST /ask, CORS, history)
+    ├── UM.py                     # Candidate profile models, Groq client, and system prompt
+    └── frontend/                 # Minimal React + Vite + CSS Chat UI (Fetch API + streaming + auto-scroll)
+        ├── index.html
+        ├── package.json
+        ├── vite.config.js
+        └── src/
+            ├── App.css
+            ├── App.jsx
+            └── main.jsx
 ```
 
 ---
@@ -57,6 +68,8 @@ Managed via `uv add` in root `pyproject.toml`:
 | `pypdf` | `7.4.2` | PDF text extraction (`PdfReader`) |
 | `python-docx` | `1.2.0` | DOCX text extraction (paragraphs + tables) |
 | `beautifulsoup4` | `4.15.0` | HTML text extraction (strips `script`/`style`/`noscript`) |
+| `fastapi` | `0.168.5` | Minimal backend API + `StreamingResponse` (`Phase 5/api.py`) |
+| `uvicorn` | `0.58.0` | ASGI server to run `Phase 5/api.py` locally |
 
 Always run scripts using the root venv:
 ```powershell
@@ -123,13 +136,35 @@ Always run scripts using the root venv:
 - Fixed minimal runtime/typing errors: `ChatCompletionMessageParam` typing on `messages`, added `resume: str` / `job_description: str` parameters, and updated line 85 call from `step2_JD_extract(JD)` to `step2_Job_Des_extract(Job_DES)`.
 - Note: `step2_Job_Des_extract` prompt wording still mentions "from the candidate resume" (left untouched per user request).
 
-### Root Streaming Demo (`STREAMING.py`)
+### Streaming Demo (`Phase 4/STREAMING.py`, moved from root)
 - Minimal Groq streaming script using `client.chat.completions.create(model=model, messages=messages, stream=True)` and printing `chunk.choices[0].delta.content` with `flush=True`.
 - Fixed Pylance typing (`ChatCompletionMessageParam` inline on `messages`) and removed the erroneous `from groq.types import chat` import (which had shadowed `client.chat`).
 - Verified live against `openai/gpt-oss-20b` (`exit code 0`, streamed output).
-- **Cleanup note:** Currently lives at repo root instead of inside a `Phase X/` folder; has unused `import pathlib as path` and `from time import sleep`, no `if chunk.choices:` guard, and no trailing `print()`.
+- **Cleanup note:** Moved from repo root into `Phase 4/`; still has unused `import pathlib as path` and `from time import sleep`, no `if chunk.choices:` guard, and no trailing `print()`.
 
-### Latest Session Checkpoint (2026-12-24 — `STREAMING.py` & Full Folder Audit)
+### Phase 5 — Full-Stack Candidate Chat (`Phase 5/`)
+- **`UM.py`:** User's simple candidate profile models (`my_info`, `projects`), Groq client (`openai/gpt-oss-20b`), and `system_prompt` (note: line 52 still interpolates `{my_info}`/`{projects}` class objects directly; `api.py` calls `.model_dump_json(indent=2)` instead).
+- **`api.py` (FastAPI + StreamingResponse):**
+  - `GET /` health check and `POST /ask` accepting `{ "question": str, "history": [{ "role": "user"|"assistant", "content": str }] }` (`history` defaults to `[]`, capped to last `20` messages).
+  - Loads `my_info().model_dump_json(indent=2, exclude={"phone_no"})` + `projects().model_dump_json(indent=2)`.
+  - `CORSMiddleware` allows `http://localhost:5173` and `http://127.0.0.1:5173`.
+  - Uses explicit `if msg.role == "user": ... else: ...` narrowing for Pylance/Groq `ChatCompletionMessageParam`.
+- **`frontend/` (React 19 + Vite 6 + plain CSS):**
+  - Minimal ChatGPT-style UI (`App.jsx`, `App.css`): chat window, input box, Send button, live streaming via `fetch()` + `response.body.getReader()` + `TextDecoder()`, auto-scroll (`bottomRef` + `useEffect`), `localStorage` conversation history (`humesh_chat_history`), and New Chat button.
+  - `.gitignore` updated with `node_modules/` and `dist/`.
+- **Verified:** `npm run build` passed (`✓ built in 519ms`); offline `TestClient` verified CORS + `history` narrowing; live tests against Groq verified streaming (`613` chunks for `"Tell me about this candidate."`) and 2-turn memory (`"Tell me about his projects."` → `"Which one was the hardest?"` correctly resolved `"one"` to the projects and honestly declined to fabricate which was hardest).
+
+### Latest Session Checkpoint (2026-12-25 — Beginner-Friendly Full-Stack `Phase 5` Complete)
+- **Session style & learning goal:** Deliberately kept everything as **simple, readable, and beginner-friendly** as possible — plain comments, minimal files, no extra frameworks/TypeScript/Tailwind/state libraries, and small step-by-step iterations so the user can read and understand every line afterwards.
+- **How the session went (Steps 4–7):**
+  1. Cleaned up `Phase 5/UM.py` (fixed unclosed `projects` string + line wraps, added `social_links` with `Field(default_factory=...)`); user kept their own simple `UM.py` profile module.
+  2. **Step 4 — Backend API ([api.py](Phase%205/api.py)):** Installed `fastapi==0.168.5` & `uvicorn==0.58.0` via `uv add`. Built a tiny 64-line FastAPI streaming server (`GET /`, `POST /ask`) reusing `UM.py`, dumping real JSON via `.model_dump_json(indent=2, exclude={"phone_no"})`, and streaming Groq chunks with `StreamingResponse`.
+  3. **Step 5 — Chat UI (`Phase 5/frontend/`):** Built a minimal React 19 + Vite 6 + plain CSS ChatGPT-style app (`App.jsx`, `App.css`) with chat window, input box, Send button, auto-scroll, New Chat button, and live streaming text; updated `.gitignore` with `node_modules/` and `dist/`.
+  4. **Step 6 — Connect Frontend & Backend:** Added `CORSMiddleware` to `api.py` and wired `App.jsx` via Fetch API (`response.body.getReader()` + `TextDecoder()`). Fixed Pylance union-narrowing error on `msg.role` using explicit `if/else`. Verified `npm run build` (`519ms`) and live Groq streaming (`613` chunks for `"Tell me about this candidate."`, `CORS: http://localhost:5173`).
+  5. **Step 7 — Add Memory:** Added `localStorage` persistence (`humesh_chat_history`) in `App.jsx` and capped backend history to `data.history[-20:]` in `api.py`. Verified live 2-turn test (`"Tell me about his projects."` → `"Which one was the hardest?"` resolved `"one"` to the projects and honestly declined to fabricate an answer).
+  6. Also moved `STREAMING.py` from repo root into `Phase 4/STREAMING.py`.
+- **Suggested next step:** Run both servers locally (`uvicorn` + `npm run dev`) to explore the UI, swap in real LeetCode/LinkedIn handles, optionally add a 1-line note in `UM.py` for which project was hardest, and push pending commits once GitHub is reachable.
+- **Previous milestone (2026-12-24 — `STREAMING.py` & Full Folder Audit):**
 - **Completed:**
   1. Fixed `STREAMING.py` (`ChatCompletionMessageParam` typing, removed `from groq.types import chat`, switched back to `client.chat.completions.create(..., stream=True)`), verified live streaming run.
   2. Audited all `.py` files with `ast.parse` (`6/6 OK`) and reviewed the repo for unstructured code / hygiene issues.
