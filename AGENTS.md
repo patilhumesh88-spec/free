@@ -14,4 +14,5 @@ At the start of every session, use the project context below to stay up to date 
 - Keep all dependencies in the shared root `.venv/` and `pyproject.toml`.
 - Keep new learning scripts inside the appropriate `Phase X/` folder (not loose at repo root) and avoid unused imports or dead commented-out blocks.
 - Keep Groq SDK typing (`ChatCompletionMessageParam`, `ResponseFormat`, `Literal`) inline on message lists (and narrow `Literal` unions with `if/else` when appending) so Pylance resolves `client.chat.completions.create(...)` overloads cleanly.
-- Do not commit `.env`, `node_modules/`, `dist/`, or any personal resume PDFs (e.g., `Phase 3/Humesh_Patil_Resume.pdf`, `Phase 3/Harsh_Pandhe_Resume.pdf`, `Phase 3/Atharv_Lalage_Resume.57f005fd.pdf`). Avoid committing hardcoded personal phone numbers or PII.
+- Do not commit `.env`, `node_modules/`, `dist/`, or any personal resume PDFs (e.g., `Phase 3/Humesh_Patil_Resume.pdf`, `Phase 3/Harsh_Pandhe_Resume.pdf`, `Phase 3/Atharv_Lalage_Resume.57f005fd.pdf`). Avoid committing hardcoded personal phone numbers or PII (keep `MY_PHONE_NO` in `.env` and load it at runtime).
+- In `Phase 5/`, keep `UM.py` as the single source of truth for `system_prompt` (reused by `api.py`), and keep `renderMessageWithLinks()` in `App.jsx` normalizing `<br>` tags to `\n` and validating link schemes (`http://`, `https://`, `mailto:`, `tel:`).

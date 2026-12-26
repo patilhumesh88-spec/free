@@ -4,11 +4,83 @@ import { useEffect, useRef, useState } from "react";
 const API_URL = "http://127.0.0.1:8000/ask";
 const STORAGE_KEY = "humesh_chat_history";
 
+// Match markdown links [Label](url), bare http(s) URLs, or bare email addresses
+const LINK_REGEX =
+  /\[([^\]]+)\]\((https?:\/\/[^\s)]+|mailto:[^\s)]+|tel:[^\s)]+)\)|(https?:\/\/[^\s<]+)|([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})/g;
+
+// Turn URLs, markdown links, and email addresses in chat messages into clickable <a> tags
+function renderMessageWithLinks(text) {
+  // Convert HTML <br> tags from the LLM into real newlines (works with white-space: pre-wrap)
+  const normalizedText = text.replace(/<br\s*\/?>/gi, "\n");
+  const parts = [];
+  let lastIndex = 0;
+  let match;
+
+  LINK_REGEX.lastIndex = 0;
+  while ((match = LINK_REGEX.exec(normalizedText)) !== null) {
+    // Add any plain text that came before this link
+    if (match.index > lastIndex) {
+      parts.push(normalizedText.slice(lastIndex, match.index));
+    }
+
+    const [fullMatch, mdLabel, mdUrl, rawUrl, email] = match;
+
+    if (mdLabel && mdUrl) {
+      const isWeb = mdUrl.startsWith("http://") || mdUrl.startsWith("https://");
+      parts.push(
+        <a
+          key={match.index}
+          href={mdUrl}
+          target={isWeb ? "_blank" : undefined}
+          rel={isWeb ? "noopener noreferrer" : undefined}
+        >
+          {mdLabel}
+        </a>
+      );
+    } else if (rawUrl) {
+      // Strip trailing sentence punctuation (like "." or ",") so the URL stays valid
+      const cleanUrl = rawUrl.replace(/[.,;:!?)\]]+$/, "");
+      const trailing = rawUrl.slice(cleanUrl.length);
+      parts.push(
+        <a
+          key={match.index}
+          href={cleanUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          {cleanUrl}
+        </a>
+      );
+      if (trailing) parts.push(trailing);
+    } else if (email) {
+      parts.push(
+        <a key={match.index} href={`mailto:${email}`}>
+          {email}
+        </a>
+      );
+    } else {
+      parts.push(fullMatch);
+    }
+
+    lastIndex = match.index + fullMatch.length;
+  }
+
+  if (lastIndex < normalizedText.length) {
+    parts.push(normalizedText.slice(lastIndex));
+  }
+
+  return parts;
+}
+
 function App() {
   // Load saved conversation history from localStorage (survives page refresh)
   const [messages, setMessages] = useState(() => {
-    const saved = localStorage.getItem(STORAGE_KEY);
-    return saved ? JSON.parse(saved) : [];
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
   });
 
   // Stores whatever is currently typed in the input box
@@ -121,7 +193,11 @@ function App() {
         {messages.map((msg, index) => (
           <div key={index} className={`message ${msg.role}`}>
             <div className="bubble">
-              {msg.content || (isLoading && msg.role === "assistant" ? "..." : "")}
+              {msg.content
+                ? renderMessageWithLinks(msg.content)
+                : isLoading && msg.role === "assistant"
+                  ? "..."
+                  : ""}
             </div>
           </div>
         ))}

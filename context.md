@@ -143,18 +143,28 @@ Always run scripts using the root venv:
 - **Cleanup note:** Moved from repo root into `Phase 4/`; still has unused `import pathlib as path` and `from time import sleep`, no `if chunk.choices:` guard, and no trailing `print()`.
 
 ### Phase 5 — Full-Stack Candidate Chat (`Phase 5/`)
-- **`UM.py`:** User's simple candidate profile models (`my_info`, `projects`), Groq client (`openai/gpt-oss-20b`), and `system_prompt` (note: line 52 still interpolates `{my_info}`/`{projects}` class objects directly; `api.py` calls `.model_dump_json(indent=2)` instead).
+- **`UM.py`:** Candidate profile models (`my_info`, `projects`), Groq client (`openai/gpt-oss-20b`), real `github`/`leetcode`/`linkedin` + project repo URLs, `email` (`patilhumesh88@gmail.com`), runtime `phone_no` loaded from `MY_PHONE_NO` in `.env` (never hardcoded in git), clean JSON `candidate_data`, and the single `system_prompt` reused by `api.py`.
 - **`api.py` (FastAPI + StreamingResponse):**
   - `GET /` health check and `POST /ask` accepting `{ "question": str, "history": [{ "role": "user"|"assistant", "content": str }] }` (`history` defaults to `[]`, capped to last `20` messages).
-  - Loads `my_info().model_dump_json(indent=2, exclude={"phone_no"})` + `projects().model_dump_json(indent=2)`.
+  - Reuses `client`, `model`, `temperature`, and `system_prompt` from `UM.py`.
   - `CORSMiddleware` allows `http://localhost:5173` and `http://127.0.0.1:5173`.
   - Uses explicit `if msg.role == "user": ... else: ...` narrowing for Pylance/Groq `ChatCompletionMessageParam`.
 - **`frontend/` (React 19 + Vite 6 + plain CSS):**
-  - Minimal ChatGPT-style UI (`App.jsx`, `App.css`): chat window, input box, Send button, live streaming via `fetch()` + `response.body.getReader()` + `TextDecoder()`, auto-scroll (`bottomRef` + `useEffect`), `localStorage` conversation history (`humesh_chat_history`), and New Chat button.
+  - Minimal ChatGPT-style UI (`App.jsx`, `App.css`): chat window, input box, Send button, live streaming via `fetch()` + `response.body.getReader()` + `TextDecoder()`, clickable markdown/raw URLs and email links (`renderMessageWithLinks`, converts `<br>` tags to `\n`, `overflow-wrap: anywhere`), auto-scroll (`bottomRef` + `useEffect`), `localStorage` conversation history (`humesh_chat_history`, wrapped in `try/catch`), and New Chat button.
   - `.gitignore` updated with `node_modules/` and `dist/`.
 - **Verified:** `npm run build` passed (`✓ built in 519ms`); offline `TestClient` verified CORS + `history` narrowing; live tests against Groq verified streaming (`613` chunks for `"Tell me about this candidate."`) and 2-turn memory (`"Tell me about his projects."` → `"Which one was the hardest?"` correctly resolved `"one"` to the projects and honestly declined to fabricate which was hardest).
 
-### Latest Session Checkpoint (2026-12-25 — Beginner-Friendly Full-Stack `Phase 5` Complete)
+### Latest Session Checkpoint (2026-12-26 — Phase 5 Polished, Clickable Links, Contact Info & `<br>` Fix)
+- **What was completed (2026-12-26):**
+  1. Audited `Phase 5/` step-by-step (Steps 1–7) and confirmed all 7 assignment steps were implemented in beginner-friendly style.
+  2. Polished [UM.py](Phase%205/UM.py): removed unused imports (`path`, `ChatCompletionMessageParam`, `json`), fixed typos (`SKNSITS`, `experience`, `Tutedude Data Science`), tidied `Skills` formatting, built clean JSON `candidate_data` with a single `system_prompt` reused by [api.py](Phase%205/api.py).
+  3. Added real `github`, `leetcode`, `linkedin`, and 3 project repo URLs (pulled from local `Phase 3/Humesh_Patil_Resume.pdf`), added `email` (`patilhumesh88@gmail.com`), and included runtime `phone_no` loaded from `MY_PHONE_NO` in `.env` (never hardcoded in git) so the AI shares contact info when asked.
+  4. Updated [App.jsx](Phase%205/frontend/src/App.jsx) & [App.css](Phase%205/frontend/src/App.css): wrapped `JSON.parse` on `localStorage` in `try/catch`, added `renderMessageWithLinks()` for clickable markdown/raw URLs and `mailto:` emails (with `<br>`/`<br/>`/`<br />` normalized to `\n` so raw `<br>` tags don't appear), styled `.bubble a`, and added `overflow-wrap: anywhere`.
+  5. Updated `UM.py` `system_prompt` to request full URLs and plain text/newlines (no `<br>` HTML tags).
+  6. Verified `py_compile`, `import api` (`0` Groq calls), `npm run build` (`597ms`), and live browser servers (`http://127.0.0.1:5173/` and `http://127.0.0.1:8000/`).
+- **Suggested next step:** Optionally add a 1-line note in `Phase 5/UM.py` stating which project was hardest (for the Step 7 example), and note that deploying publicly exposes `MY_PHONE_NO` to any visitor who asks for it.
+
+- **Previous milestone (2026-12-25 — Beginner-Friendly Full-Stack `Phase 5` Complete):**
 - **Session style & learning goal:** Deliberately kept everything as **simple, readable, and beginner-friendly** as possible — plain comments, minimal files, no extra frameworks/TypeScript/Tailwind/state libraries, and small step-by-step iterations so the user can read and understand every line afterwards.
 - **How the session went (Steps 4–7):**
   1. Cleaned up `Phase 5/UM.py` (fixed unclosed `projects` string + line wraps, added `social_links` with `Field(default_factory=...)`); user kept their own simple `UM.py` profile module.
@@ -196,8 +206,10 @@ Always run scripts using the root venv:
 ---
 
 ## 5. Git Status & History Notes
-- **Latest milestone (2026-12-24):** Added root `STREAMING.py`, trailing newline in `Phase 4/PROMPT_CHAINING.py`, full-repo syntax/hygiene audit, and updated `context.md` and `AGENTS.md`.
+- **Latest milestone (2026-12-26):** Polished `Phase 5/` with single `system_prompt` in `UM.py` reused by `api.py`, real social/project URLs, `email` + runtime `MY_PHONE_NO`, clickable links and `<br>`-to-newline fix in `App.jsx`/`App.css`, and `localStorage` `try/catch`; updated `context.md` and `AGENTS.md`.
 - **Commit history (previous commits, newest first):**
+  - `6a10e1b` feat: add beginner-friendly Phase 5 FastAPI streaming backend and React chat UI with memory; move STREAMING.py to Phase 4 and update docs
+  - `f5d89f8` feat: add STREAMING.py demo, update context.md and AGENTS.md after repo audit
   - `8cfda66` feat: add Phase 4 prompt chaining script with minimal fixes and update context.md
   - `44c9678` chore: create Phase 4, rename Phase 3 evaluators, and update context.md
   - `707c8f8` feat: add LEGIT, ATS, and classic text ReAct (--react) to EVA.py; add catchup.md and update docs

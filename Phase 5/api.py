@@ -6,8 +6,8 @@ from fastapi.responses import StreamingResponse
 from groq.types.chat import ChatCompletionMessageParam
 from pydantic import BaseModel
 
-# Reuse your existing Groq client, model, and profile classes from UM.py
-from UM import client, model, my_info, projects, temperature
+# Reuse your existing Groq client, model, temperature, and system prompt from UM.py
+from UM import client, model, system_prompt, temperature
 
 # Create the FastAPI app
 app = FastAPI()
@@ -33,32 +33,15 @@ class Question(BaseModel):
     history: list[ChatMessage] = []  # Optional: previous messages for follow-up context
 
 
-# Load your candidate data as JSON text (excluding phone number for privacy)
-def load_candidate_data() -> str:
-    info_json = my_info().model_dump_json(indent=2, exclude={"phone_no"})
-    projects_json = projects().model_dump_json(indent=2)
-    return f"INFO:\n{info_json}\n\nSKILLS AND PROJECTS:\n{projects_json}"
-
-
 # Simple test route to check if the server is running
 @app.get("/")
 def home():
     return {"message": "Candidate API is running"}
 
 
-# Main route: receives a question, loads data, asks Groq, streams back text
+# Main route: receives a question, asks Groq with your profile prompt, streams back text
 @app.post("/ask")
 def ask(data: Question):
-    candidate_data = load_candidate_data()
-
-    system_prompt = (
-        "You are an AI representative of Humesh Devendra Patil. "
-        "Answer questions strictly using the candidate data below. "
-        "Be honest and professional. If something is missing, say you do not have that information. "
-        "Do not make anything up.\n\n"
-        f"{candidate_data}"
-    )
-
     messages: list[ChatCompletionMessageParam] = [
         {"role": "system", "content": system_prompt},
     ]

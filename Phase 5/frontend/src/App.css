@@ -83,6 +83,16 @@ body {
   border-radius: 12px;
   line-height: 1.5;
   white-space: pre-wrap; /* Keep line breaks from the LLM */
+  overflow-wrap: anywhere; /* Prevent long URLs from overflowing */
+}
+
+.bubble a {
+  color: #6cb6ff;
+  text-decoration: underline;
+}
+
+.bubble a:hover {
+  color: #9dd0ff;
 }
 
 .message.user .bubble {
