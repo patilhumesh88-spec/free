@@ -1,8 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 
-// Address of your FastAPI backend from Step 4
-const API_URL = "http://127.0.0.1:8000/ask";
+// Backend URL: reads VITE_API_URL on Vercel, falls back to local FastAPI during dev
+const API_BASE_URL = (
+  import.meta.env.VITE_API_URL || "http://127.0.0.1:8000"
+).replace(/\/+$/, "");
+const API_URL = `${API_BASE_URL}/ask`;
+const MATCH_URL = `${API_BASE_URL}/match`;
 const STORAGE_KEY = "humesh_chat_history";
+const JD_STORAGE_KEY = "humesh_job_description";
 
 // Match markdown links [Label](url), bare http(s) URLs, or bare email addresses
 const LINK_REGEX =
@@ -89,6 +94,19 @@ function App() {
   // True while the backend is streaming a reply
   const [isLoading, setIsLoading] = useState(false);
 
+  // Job Description Matching state (Step 8)
+  const [showJdPanel, setShowJdPanel] = useState(false);
+  const [jobDescription, setJobDescription] = useState(() => {
+    try {
+      return localStorage.getItem(JD_STORAGE_KEY) || "";
+    } catch {
+      return "";
+    }
+  });
+  const [matchResult, setMatchResult] = useState(null);
+  const [matchError, setMatchError] = useState("");
+  const [isMatching, setIsMatching] = useState(false);
+
   // Invisible div at the bottom of the chat used for auto-scrolling
   const bottomRef = useRef(null);
 
@@ -97,6 +115,19 @@ function App() {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
     localStorage.setItem(STORAGE_KEY, JSON.stringify(messages));
   }, [messages]);
+
+  // Save pasted Job Description so it survives page refreshes
+  useEffect(() => {
+    try {
+      if (jobDescription) {
+        localStorage.setItem(JD_STORAGE_KEY, jobDescription);
+      } else {
+        localStorage.removeItem(JD_STORAGE_KEY);
+      }
+    } catch {
+      // Ignore storage errors (e.g. private browsing restrictions)
+    }
+  }, [jobDescription]);
 
   // Runs when the user clicks Send or presses Enter
   async function handleSend(event) {
@@ -118,11 +149,15 @@ function App() {
     setIsLoading(true);
 
     try {
-      // Send the question + conversation history to FastAPI
+      // Send the question + conversation history (+ optional JD) to FastAPI
       const response = await fetch(API_URL, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ question, history }),
+        body: JSON.stringify({
+          question,
+          history,
+          job_description: jobDescription,
+        }),
       });
 
       if (!response.ok || !response.body) {
@@ -172,15 +207,161 @@ function App() {
     localStorage.removeItem(STORAGE_KEY);
   }
 
+  // Send the pasted Job Description to POST /match and display the structured result
+  async function handleMatchJob() {
+    const trimmedJd = jobDescription.trim();
+    if (!trimmedJd || isMatching) return;
+
+    setIsMatching(true);
+    setMatchError("");
+    setMatchResult(null);
+
+    try {
+      const response = await fetch(MATCH_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ job_description: trimmedJd }),
+      });
+
+      if (!response.ok) {
+        const errorData = await response.json().catch(() => ({}));
+        throw new Error(errorData.detail || `Server error: ${response.status}`);
+      }
+
+      const result = await response.json();
+      setMatchResult(result);
+    } catch (error) {
+      setMatchError(`Could not match job description. (${error.message})`);
+    } finally {
+      setIsMatching(false);
+    }
+  }
+
+  // Clear the pasted Job Description and match report
+  function handleClearJd() {
+    setJobDescription("");
+    setMatchResult(null);
+    setMatchError("");
+    localStorage.removeItem(JD_STORAGE_KEY);
+  }
+
+  // Map suitability verdict to a simple CSS badge class
+  function getVerdictClass(verdict) {
+    if (verdict === "Strong Fit") return "verdict-strong";
+    if (verdict === "Partial Fit") return "verdict-partial";
+    return "verdict-weak";
+  }
+
   return (
     <div className="app">
       {/* Top header */}
       <header className="header">
         <h1>Humesh AI Assistant</h1>
-        <button className="new-chat-btn" onClick={handleNewChat} disabled={isLoading}>
-          New Chat
-        </button>
+        <div className="header-actions">
+          <button
+            className="header-btn"
+            onClick={() => setShowJdPanel((prev) => !prev)}
+          >
+            {showJdPanel
+              ? "Hide JD"
+              : jobDescription.trim()
+                ? "Match JD (Attached)"
+                : "Match JD"}
+          </button>
+          <button
+            className="header-btn"
+            onClick={handleNewChat}
+            disabled={isLoading}
+          >
+            New Chat
+          </button>
+        </div>
       </header>
+
+      {/* Collapsible Job Description Matching Panel (Step 8) */}
+      {showJdPanel && (
+        <section className="jd-panel">
+          <label className="jd-label" htmlFor="jd-input">
+            Paste a Job Description for structured matching (also shared with chat):
+          </label>
+          <textarea
+            id="jd-input"
+            className="jd-textarea"
+            rows={5}
+            value={jobDescription}
+            onChange={(e) => setJobDescription(e.target.value)}
+            placeholder="Paste the role requirements, skills, and responsibilities here..."
+            disabled={isMatching}
+          />
+          <div className="jd-actions">
+            <button
+              className="jd-match-btn"
+              onClick={handleMatchJob}
+              disabled={isMatching || !jobDescription.trim()}
+            >
+              {isMatching ? "Matching..." : "Match Candidate"}
+            </button>
+            <button
+              className="header-btn"
+              onClick={handleClearJd}
+              disabled={isMatching}
+            >
+              Clear JD
+            </button>
+          </div>
+
+          {matchError && <p className="jd-error">{matchError}</p>}
+
+          {matchResult && (
+            <div className="jd-result">
+              <div className="jd-result-top">
+                <span className={`verdict-badge ${getVerdictClass(matchResult.suitability_verdict)}`}>
+                  {matchResult.suitability_verdict}
+                </span>
+                <span className="match-score">
+                  {matchResult.match_percentage}% Match
+                </span>
+                <span className="interview-flag">
+                  Interview: {matchResult.should_interview ? "Yes" : "No"}
+                </span>
+              </div>
+
+              <p className="jd-summary">{matchResult.summary}</p>
+              <p className="jd-reason">
+                <strong>Interview note:</strong> {matchResult.interview_reason}
+              </p>
+
+              <div className="jd-lists">
+                <div>
+                  <h3>Strengths</h3>
+                  {matchResult.strengths.length > 0 ? (
+                    <ul>
+                      {matchResult.strengths.map((item, i) => (
+                        <li key={i}>{item}</li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="jd-empty">None listed.</p>
+                  )}
+                </div>
+
+                <div>
+                  <h3>Missing Skills</h3>
+                  {matchResult.missing_skills.length > 0 ? (
+                    <ul>
+                      {matchResult.missing_skills.map((item, i) => (
+                        <li key={i}>{item}</li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="jd-empty">No major gaps noted.</p>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+        </section>
+      )}
 
       {/* Scrollable chat window */}
       <main className="chat-window">

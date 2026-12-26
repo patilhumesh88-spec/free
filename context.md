@@ -145,12 +145,15 @@ Always run scripts using the root venv:
 ### Phase 5 — Full-Stack Candidate Chat (`Phase 5/`)
 - **`UM.py`:** Candidate profile models (`my_info`, `projects`), Groq client (`openai/gpt-oss-20b`), real `github`/`leetcode`/`linkedin` + project repo URLs, `email` (`patilhumesh88@gmail.com`), runtime `phone_no` loaded from `MY_PHONE_NO` in `.env` (never hardcoded in git), clean JSON `candidate_data`, and the single `system_prompt` reused by `api.py`.
 - **`api.py` (FastAPI + StreamingResponse):**
-  - `GET /` health check and `POST /ask` accepting `{ "question": str, "history": [{ "role": "user"|"assistant", "content": str }] }` (`history` defaults to `[]`, capped to last `20` messages).
-  - Reuses `client`, `model`, `temperature`, and `system_prompt` from `UM.py`.
-  - `CORSMiddleware` allows `http://localhost:5173` and `http://127.0.0.1:5173`.
+  - `GET /` health check, `POST /ask` accepting `{ "question": str, "history": [{ "role": "user"|"assistant", "content": str }], "job_description": str }` (`history` defaults to `[]`, capped to last `20` messages; optional `job_description` enables JD follow-ups in chat).
+  - `POST /match` (Step 8) accepts `{ "job_description": str }`, excludes `phone_no`, wraps `<candidate_data>` and `<job_description>`, calls Groq with strict `json_schema`, and returns validated `JobMatchResult` (`is_suitable`, `suitability_verdict`, `match_percentage`, `strengths`, `missing_skills`, `should_interview`, `interview_reason`, `summary`).
+  - Reuses `client`, `model`, `temperature`, `my_info`, `projects`, and `system_prompt` from `UM.py`.
+  - `CORSMiddleware` reads comma-separated `ALLOWED_ORIGINS` env var (defaults to `http://localhost:5173,http://127.0.0.1:5173`).
+  - `Phase 5/requirements.txt` pins the 5 backend packages (`fastapi`, `uvicorn`, `groq`, `pydantic`, `python-dotenv`) for Render deployment only (local dev still uses root `uv` `.venv/`).
   - Uses explicit `if msg.role == "user": ... else: ...` narrowing for Pylance/Groq `ChatCompletionMessageParam`.
 - **`frontend/` (React 19 + Vite 6 + plain CSS):**
-  - Minimal ChatGPT-style UI (`App.jsx`, `App.css`): chat window, input box, Send button, live streaming via `fetch()` + `response.body.getReader()` + `TextDecoder()`, clickable markdown/raw URLs and email links (`renderMessageWithLinks`, converts `<br>` tags to `\n`, `overflow-wrap: anywhere`), auto-scroll (`bottomRef` + `useEffect`), `localStorage` conversation history (`humesh_chat_history`, wrapped in `try/catch`), and New Chat button.
+  - Reads backend URL from `VITE_API_URL` (falls back to `http://127.0.0.1:8000`; documented in `.env.example`) for Vercel deployment.
+  - Minimal ChatGPT-style UI (`App.jsx`, `App.css`): chat window, input box, Send button, live streaming via `fetch()` + `response.body.getReader()` + `TextDecoder()`, clickable markdown/raw URLs and email links (`renderMessageWithLinks`, converts `<br>` tags to `\n`, `overflow-wrap: anywhere`), collapsible **Match JD** panel (Step 8, persists JD in `localStorage` under `humesh_job_description`, renders structured match card, shares JD with chat), auto-scroll (`bottomRef` + `useEffect`), `localStorage` conversation history (`humesh_chat_history`, wrapped in `try/catch`), and New Chat button.
   - `.gitignore` updated with `node_modules/` and `dist/`.
 - **Verified:** `npm run build` passed (`✓ built in 519ms`); offline `TestClient` verified CORS + `history` narrowing; live tests against Groq verified streaming (`613` chunks for `"Tell me about this candidate."`) and 2-turn memory (`"Tell me about his projects."` → `"Which one was the hardest?"` correctly resolved `"one"` to the projects and honestly declined to fabricate which was hardest).
 
@@ -206,8 +209,9 @@ Always run scripts using the root venv:
 ---
 
 ## 5. Git Status & History Notes
-- **Latest milestone (2026-12-26):** Polished `Phase 5/` with single `system_prompt` in `UM.py` reused by `api.py`, real social/project URLs, `email` + runtime `MY_PHONE_NO`, clickable links and `<br>`-to-newline fix in `App.jsx`/`App.css`, and `localStorage` `try/catch`; updated `context.md` and `AGENTS.md`.
+- **Latest milestone (2026-12-26):** Added Step 8 JD matching (`POST /match` + collapsible **Match JD** UI + optional JD context in `/ask`) and Render/Vercel deployment prep (`ALLOWED_ORIGINS`, `VITE_API_URL`, `Phase 5/requirements.txt`, `Phase 5/frontend/.env.example`).
 - **Commit history (previous commits, newest first):**
+  - `a47d2a0` feat(phase5): polish profile prompt, add clickable links/contact info, fix <br> tags, and update docs
   - `6a10e1b` feat: add beginner-friendly Phase 5 FastAPI streaming backend and React chat UI with memory; move STREAMING.py to Phase 4 and update docs
   - `f5d89f8` feat: add STREAMING.py demo, update context.md and AGENTS.md after repo audit
   - `8cfda66` feat: add Phase 4 prompt chaining script with minimal fixes and update context.md
