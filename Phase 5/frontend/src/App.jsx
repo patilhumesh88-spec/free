@@ -24,35 +24,49 @@ function cleanTextForSpeech(text) {
     .trim();
 }
 
-// Match markdown links [Label](url), bare http(s) URLs, or bare email addresses
-const LINK_REGEX =
-  /\[([^\]]+)\]\((https?:\/\/[^\s)]+|mailto:[^\s)]+|tel:[^\s)]+)\)|(https?:\/\/[^\s<>]+)|([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})/g;
+// Match markdown links, bare URLs, emails, inline code, bold+italic, bold, or italic
+const INLINE_TOKEN_REGEX =
+  /\[([^\]]+)\]\((https?:\/\/[^\s)]+|mailto:[^\s)]+|tel:[^\s)]+)\)|(https?:\/\/[^\s<>]+)|([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})|`([^`]+)`|\*\*\*([^*\n]+)\*\*\*|\*\*([^*\n]+)\*\*|\*([^*\n]+)\*/g;
 
-// Turn URLs, markdown links, and email addresses in chat messages into clickable <a> tags
-function renderMessageWithLinks(text) {
-  // Convert HTML <br> tags to newlines and unwrap angle-bracket links like <https://...> or <email@...>
-  const normalizedText = text
+// Clean <br> tags and unwrap angle-bracket links like <https://...> or <email@...>
+function normalizeMessageText(text) {
+  return text
+    .replace(/\r\n/g, "\n")
     .replace(/<br\s*\/?>/gi, "\n")
     .replace(/<((?:https?:\/\/|mailto:|tel:)[^>\s]+)>/gi, "$1")
     .replace(/<([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})>/g, "$1");
+}
+
+// Render inline markdown + clickable links/emails safely as React elements
+function renderInlineMarkdown(text, keyPrefix = "in") {
   const parts = [];
   let lastIndex = 0;
   let match;
 
-  LINK_REGEX.lastIndex = 0;
-  while ((match = LINK_REGEX.exec(normalizedText)) !== null) {
-    // Add any plain text that came before this link
+  INLINE_TOKEN_REGEX.lastIndex = 0;
+  while ((match = INLINE_TOKEN_REGEX.exec(text)) !== null) {
     if (match.index > lastIndex) {
-      parts.push(normalizedText.slice(lastIndex, match.index));
+      parts.push(text.slice(lastIndex, match.index));
     }
 
-    const [fullMatch, mdLabel, mdUrl, rawUrl, email] = match;
+    const [
+      fullMatch,
+      mdLabel,
+      mdUrl,
+      rawUrl,
+      email,
+      codeText,
+      boldItalicText,
+      boldText,
+      italicText,
+    ] = match;
+    const key = `${keyPrefix}-${match.index}`;
 
     if (mdLabel && mdUrl) {
       const isWeb = mdUrl.startsWith("http://") || mdUrl.startsWith("https://");
       parts.push(
         <a
-          key={match.index}
+          key={key}
           href={mdUrl}
           target={isWeb ? "_blank" : undefined}
           rel={isWeb ? "noopener noreferrer" : undefined}
@@ -61,12 +75,11 @@ function renderMessageWithLinks(text) {
         </a>
       );
     } else if (rawUrl) {
-      // Strip trailing punctuation (like ".", ")", ">", or "*") so the URL stays valid
       const cleanUrl = rawUrl.replace(/[.,;:!?)\]>*]+$/, "");
       const trailing = rawUrl.slice(cleanUrl.length);
       parts.push(
         <a
-          key={match.index}
+          key={key}
           href={cleanUrl}
           target="_blank"
           rel="noopener noreferrer"
@@ -77,10 +90,28 @@ function renderMessageWithLinks(text) {
       if (trailing) parts.push(trailing);
     } else if (email) {
       parts.push(
-        <a key={match.index} href={`mailto:${email}`}>
+        <a key={key} href={`mailto:${email}`}>
           {email}
         </a>
       );
+    } else if (codeText !== undefined) {
+      parts.push(
+        <code key={key} className="md-inline-code">
+          {codeText}
+        </code>
+      );
+    } else if (boldItalicText !== undefined) {
+      parts.push(
+        <strong key={key}>
+          <em>{renderInlineMarkdown(boldItalicText, key)}</em>
+        </strong>
+      );
+    } else if (boldText !== undefined) {
+      parts.push(
+        <strong key={key}>{renderInlineMarkdown(boldText, key)}</strong>
+      );
+    } else if (italicText !== undefined) {
+      parts.push(<em key={key}>{renderInlineMarkdown(italicText, key)}</em>);
     } else {
       parts.push(fullMatch);
     }
@@ -88,11 +119,260 @@ function renderMessageWithLinks(text) {
     lastIndex = match.index + fullMatch.length;
   }
 
-  if (lastIndex < normalizedText.length) {
-    parts.push(normalizedText.slice(lastIndex));
+  if (lastIndex < text.length) {
+    parts.push(text.slice(lastIndex));
   }
 
   return parts;
+}
+
+// Parse markdown table row like "| A | B |" into cell strings
+function splitTableRow(line) {
+  return line
+    .trim()
+    .replace(/^\|/, "")
+    .replace(/\|$/, "")
+    .split("|")
+    .map((cell) => cell.trim());
+}
+
+// Check whether a line is a markdown table separator row like "| --- | :---: |"
+function isTableSeparator(line) {
+  const cells = splitTableRow(line);
+  return cells.length > 0 && cells.every((cell) => /^:?-{2,}:?$/.test(cell));
+}
+
+// Render full structured markdown (headings, lists, rules, tables, code blocks, paragraphs)
+function renderMarkdown(text) {
+  const lines = normalizeMessageText(text).split("\n");
+  const blocks = [];
+  let i = 0;
+
+  while (i < lines.length) {
+    const line = lines[i];
+    const trimmed = line.trim();
+
+    if (!trimmed) {
+      i += 1;
+      continue;
+    }
+
+    // Fenced code block (``` ... ```)
+    if (trimmed.startsWith("```")) {
+      const codeLines = [];
+      i += 1;
+      while (i < lines.length && !lines[i].trim().startsWith("```")) {
+        codeLines.push(lines[i]);
+        i += 1;
+      }
+      if (i < lines.length) i += 1;
+      blocks.push(
+        <pre key={`code-${i}`} className="md-code-block">
+          <code>{codeLines.join("\n")}</code>
+        </pre>
+      );
+      continue;
+    }
+
+    // Horizontal rule (---, ***, ___)
+    if (/^(-{3,}|\*{3,}|_{3,})$/.test(trimmed)) {
+      blocks.push(<hr key={`hr-${i}`} className="md-hr" />);
+      i += 1;
+      continue;
+    }
+
+    // Headings (#, ##, ###, ####)
+    const headingMatch = trimmed.match(/^(#{1,4})\s+(.+)$/);
+    if (headingMatch) {
+      const level = headingMatch[1].length;
+      const content = renderInlineMarkdown(headingMatch[2], `h-${i}`);
+      const Tag = level <= 2 ? "h2" : level === 3 ? "h3" : "h4";
+      blocks.push(
+        <Tag key={`h-${i}`} className={`md-heading md-h${level}`}>
+          {content}
+        </Tag>
+      );
+      i += 1;
+      continue;
+    }
+
+    // Markdown table (header row + | --- | separator row)
+    if (
+      line.includes("|") &&
+      i + 1 < lines.length &&
+      lines[i + 1].includes("|") &&
+      isTableSeparator(lines[i + 1])
+    ) {
+      const headers = splitTableRow(line);
+      const rows = [];
+      i += 2;
+      while (i < lines.length && lines[i].trim() && lines[i].includes("|")) {
+        rows.push(splitTableRow(lines[i]));
+        i += 1;
+      }
+      blocks.push(
+        <div key={`tbl-${i}`} className="md-table-wrap">
+          <table className="md-table">
+            <thead>
+              <tr>
+                {headers.map((h, colIdx) => (
+                  <th key={colIdx}>
+                    {renderInlineMarkdown(h, `th-${i}-${colIdx}`)}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row, rowIdx) => (
+                <tr key={rowIdx}>
+                  {headers.map((_, colIdx) => (
+                    <td key={colIdx}>
+                      {renderInlineMarkdown(
+                        row[colIdx] || "",
+                        `td-${i}-${rowIdx}-${colIdx}`
+                      )}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      );
+      continue;
+    }
+
+    // Bullet list (-, *, •) with optional indented sub-bullets
+    if (/^[-*•]\s+/.test(trimmed)) {
+      const items = [];
+      while (i < lines.length) {
+        const current = lines[i];
+        if (!current.trim()) {
+          i += 1;
+          break;
+        }
+        const bulletMatch = current.match(/^(\s*)[-*•]\s+(.+)$/);
+        if (!bulletMatch) break;
+
+        const indent = bulletMatch[1].length;
+        const itemText = bulletMatch[2];
+        if (indent >= 2 && items.length > 0) {
+          items[items.length - 1].subItems.push(itemText);
+        } else {
+          items.push({ text: itemText, subItems: [] });
+        }
+        i += 1;
+      }
+      blocks.push(
+        <ul key={`ul-${i}`} className="md-list">
+          {items.map((item, idx) => (
+            <li key={idx}>
+              {renderInlineMarkdown(item.text, `li-${i}-${idx}`)}
+              {item.subItems.length > 0 && (
+                <ul className="md-sublist">
+                  {item.subItems.map((sub, subIdx) => (
+                    <li key={subIdx}>
+                      {renderInlineMarkdown(sub, `sub-${i}-${idx}-${subIdx}`)}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </li>
+          ))}
+        </ul>
+      );
+      continue;
+    }
+
+    // Numbered list (1. Item) with optional indented sub-bullets
+    if (/^\d+\.\s+/.test(trimmed)) {
+      const items = [];
+      while (i < lines.length) {
+        const current = lines[i];
+        if (!current.trim()) {
+          // Allow blank line between numbered items if the next line continues the list
+          if (i + 1 < lines.length && /^\d+\.\s+/.test(lines[i + 1].trim())) {
+            i += 1;
+            continue;
+          }
+          i += 1;
+          break;
+        }
+        const numMatch = current.match(/^\s*\d+\.\s+(.+)$/);
+        if (numMatch) {
+          items.push({ text: numMatch[1], subItems: [] });
+          i += 1;
+          continue;
+        }
+        const subMatch = current.match(/^\s+[-*•]\s+(.+)$/);
+        if (subMatch && items.length > 0) {
+          items[items.length - 1].subItems.push(subMatch[1]);
+          i += 1;
+          continue;
+        }
+        break;
+      }
+      blocks.push(
+        <ol key={`ol-${i}`} className="md-list md-olist">
+          {items.map((item, idx) => (
+            <li key={idx}>
+              {renderInlineMarkdown(item.text, `oli-${i}-${idx}`)}
+              {item.subItems.length > 0 && (
+                <ul className="md-sublist">
+                  {item.subItems.map((sub, subIdx) => (
+                    <li key={subIdx}>
+                      {renderInlineMarkdown(sub, `osub-${i}-${idx}-${subIdx}`)}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </li>
+          ))}
+        </ol>
+      );
+      continue;
+    }
+
+    // Plain paragraph (group consecutive plain lines with soft line breaks)
+    const paraLines = [];
+    while (i < lines.length) {
+      const cur = lines[i];
+      const curTrim = cur.trim();
+      if (
+        !curTrim ||
+        curTrim.startsWith("```") ||
+        /^(-{3,}|\*{3,}|_{3,})$/.test(curTrim) ||
+        /^#{1,4}\s+/.test(curTrim) ||
+        /^[-*•]\s+/.test(curTrim) ||
+        /^\d+\.\s+/.test(curTrim) ||
+        (cur.includes("|") &&
+          i + 1 < lines.length &&
+          lines[i + 1].includes("|") &&
+          isTableSeparator(lines[i + 1]))
+      ) {
+        break;
+      }
+      paraLines.push(cur);
+      i += 1;
+    }
+    blocks.push(
+      <p key={`p-${i}`} className="md-p">
+        {paraLines.map((pLine, pIdx) => (
+          <span key={pIdx}>
+            {pIdx > 0 && <br />}
+            {renderInlineMarkdown(pLine, `p-${i}-${pIdx}`)}
+          </span>
+        ))}
+      </p>
+    );
+  }
+
+  return blocks;
+}
+
+// Keep plain user messages simple: preserve newlines and make links/emails clickable
+function renderUserMessage(text) {
+  return renderInlineMarkdown(normalizeMessageText(text), "u");
 }
 
 function App() {
@@ -794,10 +1074,14 @@ function App() {
           return (
             <div key={index} className={`message ${msg.role}`}>
               <div className="message-content">
-                <div className="bubble">
+                <div
+                  className={`bubble ${msg.role === "assistant" ? "markdown-body" : ""}`}
+                >
                   {msg.content ? (
                     <>
-                      {renderMessageWithLinks(msg.content)}
+                      {msg.role === "assistant"
+                        ? renderMarkdown(msg.content)
+                        : renderUserMessage(msg.content)}
                       {isStreamingThis && (
                         <span className="typing-cursor" aria-hidden="true" />
                       )}

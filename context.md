@@ -158,7 +158,7 @@ Always run scripts using the root venv:
     - Collapsible **Tools** drawer: English / Hindi (`EN` / `हिंदी`, `humesh_language`), **Auto-Speak** toggle (`humesh_auto_speak`), and **Why Hire?**.
     - Free browser voice support: Speech-to-Text mic button (`SpeechRecognition`, `en-IN`/`hi-IN`) inside `.input-bar`, and Text-to-Speech **Speak / Stop** button (`speechSynthesis`, strips URLs/markdown) beside **Copy** below each completed reply.
     - Scroll-responsive **Match JD** panel (`humesh_job_description`) with `Expand JD` / `Shrink JD` toggle and animated color-coded match percentage progress bar.
-    - Live streaming, typing animation, spinners & 5s Render cold-start hint, Enter to send (`Shift+Enter` for newline, IME-safe), mobile responsive (`100dvh`, `16px` mobile input), clickable links (`renderMessageWithLinks`: unwraps `<https://...>`, converts `<br>` to `\n`, `mailto:` emails), auto-scroll, `localStorage` history (`humesh_chat_history`, wrapped in `try/catch`), and **Clear Chat** button.
+    - Live streaming, typing animation, spinners & 5s Render cold-start hint, Enter to send (`Shift+Enter` for newline, IME-safe), mobile responsive (`100dvh`, `16px` mobile input), dependency-free structured markdown renderer (`renderMarkdown`: headings, bold/italic, rules, nested lists, tables, code blocks, unwraps `<https://...>`, converts `<br>` to `\n`, clickable links & `mailto:` emails), auto-scroll, `localStorage` history (`humesh_chat_history`, wrapped in `try/catch`), and **Clear Chat** button.
   - `.gitignore` updated with `node_modules/` and `dist/`.
 - **Verified:** `npm run build` passed (`✓ built in 519ms`); offline `TestClient` verified CORS + `history` narrowing; live tests against Groq verified streaming (`613` chunks for `"Tell me about this candidate."`) and 2-turn memory (`"Tell me about his projects."` → `"Which one was the hardest?"` correctly resolved `"one"` to the projects and honestly declined to fabricate which was hardest).
 
@@ -214,8 +214,10 @@ Always run scripts using the root venv:
 ---
 
 ## 5. Git Status & History Notes
-- **Latest milestone (2026-12-27):** Added collapsible **Tools** drawer with English/Hindi multilingual support (`/ask` + `/match`), free browser voice input (STT) & Text-to-Speech (TTS + Auto-Speak), **Interview Questions**, **Why Hire?**, and **Export PDF** (`@media print`); also fixed scroll-responsive **Match JD** panel + progress bar and floating rounded glass Night/Cream UI (`_humesh7`).
+- **Latest milestone (2026-12-27):** Added dependency-free structured markdown renderer (`renderMarkdown` + `renderInlineMarkdown` in `App.jsx`/`App.css`) so headings, bold/italic, rules, nested lists, tables, code blocks, and links render cleanly with zero raw `*`, `#`, or `---`.
 - **Commit history (previous commits, newest first):**
+  - `6cdcd02` chore(phase5): remove Interview Questions and Export PDF from Tools drawer
+  - `e755593` feat(phase5): add Tools drawer with EN/HI, voice STT/TTS, interview Qs, why-hire, and PDF export
   - `93d22f0` feat(phase5): fix JD collapse, add scroll-responsive height and match progress bar
   - `033c921` style(phase5): rename header title to _humesh7
   - `baeb552` style(phase5): make top bar, JD panel, and input bar rounded translucent glass
