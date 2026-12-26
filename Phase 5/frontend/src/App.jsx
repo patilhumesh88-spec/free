@@ -24,9 +24,9 @@ function cleanTextForSpeech(text) {
     .trim();
 }
 
-// Match markdown links, bare URLs, emails, inline code, bold+italic, bold, or italic
-const INLINE_TOKEN_REGEX =
-  /\[([^\]]+)\]\((https?:\/\/[^\s)]+|mailto:[^\s)]+|tel:[^\s)]+)\)|(https?:\/\/[^\s<>]+)|([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})|`([^`]+)`|\*\*\*([^*\n]+)\*\*\*|\*\*([^*\n]+)\*\*|\*([^*\n]+)\*/g;
+// Pattern string (instantiated fresh per call so recursion never shares lastIndex)
+const INLINE_TOKEN_PATTERN =
+  "\\[([^\\]]+)\\]\\((https?:\\/\\/[^\\s)]+|mailto:[^\\s)]+|tel:[^\\s)]+)\\)|(https?:\\/\\/[^\\s<>]+)|([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,})|`([^`]+)`|\\*\\*\\*([^*\\n]+)\\*\\*\\*|\\*\\*([^*\\n]+)\\*\\*|\\*([^*\\n]+)\\*";
 
 // Clean <br> tags and unwrap angle-bracket links like <https://...> or <email@...>
 function normalizeMessageText(text) {
@@ -39,12 +39,12 @@ function normalizeMessageText(text) {
 
 // Render inline markdown + clickable links/emails safely as React elements
 function renderInlineMarkdown(text, keyPrefix = "in") {
+  const regex = new RegExp(INLINE_TOKEN_PATTERN, "g");
   const parts = [];
   let lastIndex = 0;
   let match;
 
-  INLINE_TOKEN_REGEX.lastIndex = 0;
-  while ((match = INLINE_TOKEN_REGEX.exec(text)) !== null) {
+  while ((match = regex.exec(text)) !== null) {
     if (match.index > lastIndex) {
       parts.push(text.slice(lastIndex, match.index));
     }
@@ -353,6 +353,11 @@ function renderMarkdown(text) {
         break;
       }
       paraLines.push(cur);
+      i += 1;
+    }
+    // Safety guard: always advance at least one line so rendering can never loop forever
+    if (paraLines.length === 0) {
+      paraLines.push(line);
       i += 1;
     }
     blocks.push(
