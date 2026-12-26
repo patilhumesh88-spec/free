@@ -317,7 +317,7 @@ function App() {
     <div className="app">
       {/* Top header */}
       <header className="header">
-        <h1>Humesh AI Assistant</h1>
+        <h1>_humesh7</h1>
         <div className="header-actions">
           <button
             type="button"
