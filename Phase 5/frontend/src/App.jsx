@@ -113,6 +113,7 @@ function App() {
   const [matchResult, setMatchResult] = useState(null);
   const [matchError, setMatchError] = useState("");
   const [isMatching, setIsMatching] = useState(false);
+  const [isJdCompact, setIsJdCompact] = useState(false);
 
   // Theme: "dark" (midnight blue night style) or "light" (warm cream)
   const [theme, setTheme] = useState(() => {
@@ -279,6 +280,8 @@ function App() {
 
       const result = await response.json();
       setMatchResult(result);
+      // Shrink JD to a compact editable bar so the match report is visible right away
+      setIsJdCompact(true);
     } catch (error) {
       setMatchError(`Could not match job description. (${error.message})`);
     } finally {
@@ -303,7 +306,15 @@ function App() {
     setJobDescription("");
     setMatchResult(null);
     setMatchError("");
+    setIsJdCompact(false);
     localStorage.removeItem(JD_STORAGE_KEY);
+  }
+
+  // Keep match percentage safely between 0 and 100 for the progress bar
+  function getSafePercent(value) {
+    const num = Number(value);
+    if (Number.isNaN(num)) return 0;
+    return Math.min(100, Math.max(0, Math.round(num)));
   }
 
   // Map suitability verdict to a simple CSS badge class
@@ -356,99 +367,151 @@ function App() {
       {/* Collapsible Job Description Matching Panel (Step 8) */}
       {showJdPanel && (
         <section className="jd-panel">
-          <label className="jd-label" htmlFor="jd-input">
-            Paste a Job Description for structured matching (also shared with chat):
-          </label>
-          <textarea
-            id="jd-input"
-            className="jd-textarea"
-            rows={5}
-            value={jobDescription}
-            onChange={(e) => setJobDescription(e.target.value)}
-            placeholder="Paste the role requirements, skills, and responsibilities here..."
-            disabled={isMatching}
-          />
-          <div className="jd-actions">
-            <button
-              className="jd-match-btn"
-              onClick={handleMatchJob}
-              disabled={isMatching || !jobDescription.trim()}
-            >
-              {isMatching ? (
-                <span className="btn-loading">
-                  <span className="spinner" aria-hidden="true" />
-                  Matching...
-                </span>
-              ) : (
-                "Match Candidate"
+          <div className="jd-top">
+            <div className="jd-header-row">
+              <label className="jd-label" htmlFor="jd-input">
+                Paste a Job Description for structured matching (also shared with chat):
+              </label>
+              {matchResult && (
+                <button
+                  type="button"
+                  className="jd-toggle-btn"
+                  onClick={() => setIsJdCompact((prev) => !prev)}
+                >
+                  {isJdCompact ? "Expand JD" : "Shrink JD"}
+                </button>
               )}
-            </button>
-            <button
-              className="header-btn"
-              onClick={handleClearJd}
+            </div>
+            <textarea
+              id="jd-input"
+              className={`jd-textarea ${isJdCompact ? "compact" : ""}`}
+              rows={isJdCompact ? 2 : 5}
+              value={jobDescription}
+              onChange={(e) => setJobDescription(e.target.value)}
+              onFocus={() => setIsJdCompact(false)}
+              placeholder="Paste the role requirements, skills, and responsibilities here..."
               disabled={isMatching}
-            >
-              Clear JD
-            </button>
+            />
+            <div className="jd-actions">
+              <button
+                className="jd-match-btn"
+                onClick={handleMatchJob}
+                disabled={isMatching || !jobDescription.trim()}
+              >
+                {isMatching ? (
+                  <span className="btn-loading">
+                    <span className="spinner" aria-hidden="true" />
+                    Matching...
+                  </span>
+                ) : (
+                  "Match Candidate"
+                )}
+              </button>
+              <button
+                className="header-btn"
+                onClick={handleClearJd}
+                disabled={isMatching}
+              >
+                Clear JD
+              </button>
+            </div>
           </div>
 
-          {isMatching && (
-            <p className="jd-loading">
-              <span className="spinner" aria-hidden="true" />
-              {isSlowWait
-                ? "Waking up server (free tier may take ~30–60s)..."
-                : "Analyzing job description against candidate profile..."}
-            </p>
-          )}
+          {(isMatching || matchError || matchResult) && (
+            <div
+              className="jd-results-scroll"
+              onScroll={(e) => {
+                const top = e.currentTarget.scrollTop;
+                if (top > 24) setIsJdCompact(true);
+                else if (top <= 4) setIsJdCompact(false);
+              }}
+            >
+              {isMatching && (
+                <p className="jd-loading">
+                  <span className="spinner" aria-hidden="true" />
+                  {isSlowWait
+                    ? "Waking up server (free tier may take ~30–60s)..."
+                    : "Analyzing job description against candidate profile..."}
+                </p>
+              )}
 
-          {matchError && <p className="jd-error">{matchError}</p>}
+              {matchError && <p className="jd-error">{matchError}</p>}
 
-          {matchResult && (
-            <div className="jd-result">
-              <div className="jd-result-top">
-                <span className={`verdict-badge ${getVerdictClass(matchResult.suitability_verdict)}`}>
-                  {matchResult.suitability_verdict}
-                </span>
-                <span className="match-score">
-                  {matchResult.match_percentage}% Match
-                </span>
-                <span className="interview-flag">
-                  Interview: {matchResult.should_interview ? "Yes" : "No"}
-                </span>
-              </div>
+              {matchResult && (
+                <div className="jd-result">
+                  <div className="jd-result-top">
+                    <span className={`verdict-badge ${getVerdictClass(matchResult.suitability_verdict)}`}>
+                      {matchResult.suitability_verdict}
+                    </span>
+                    <span className="interview-flag">
+                      Interview: {matchResult.should_interview ? "Yes" : "No"}
+                    </span>
+                  </div>
 
-              <p className="jd-summary">{matchResult.summary}</p>
-              <p className="jd-reason">
-                <strong>Interview note:</strong> {matchResult.interview_reason}
-              </p>
+                  {/* Visual Match Progress Bar */}
+                  {(() => {
+                    const percent = getSafePercent(matchResult.match_percentage);
+                    const verdictClass = getVerdictClass(matchResult.suitability_verdict);
+                    return (
+                      <div
+                        className="match-progress"
+                        role="progressbar"
+                        aria-label="Candidate match percentage"
+                        aria-valuenow={percent}
+                        aria-valuemin={0}
+                        aria-valuemax={100}
+                      >
+                        <div className="match-progress-track">
+                          <div
+                            className={`match-progress-fill ${verdictClass}`}
+                            style={{ width: `${percent}%` }}
+                          >
+                            {percent >= 18 && (
+                              <span className="match-progress-text">{percent}%</span>
+                            )}
+                          </div>
+                          {percent < 18 && (
+                            <span className="match-progress-text-out">{percent}%</span>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })()}
 
-              <div className="jd-lists">
-                <div>
-                  <h3>Strengths</h3>
-                  {matchResult.strengths.length > 0 ? (
-                    <ul>
-                      {matchResult.strengths.map((item, i) => (
-                        <li key={i}>{item}</li>
-                      ))}
-                    </ul>
-                  ) : (
-                    <p className="jd-empty">None listed.</p>
-                  )}
+                  <p className="jd-summary">{matchResult.summary}</p>
+                  <p className="jd-reason">
+                    <strong>Interview note:</strong> {matchResult.interview_reason}
+                  </p>
+
+                  <div className="jd-lists">
+                    <div>
+                      <h3>Strengths</h3>
+                      {matchResult.strengths.length > 0 ? (
+                        <ul>
+                          {matchResult.strengths.map((item, i) => (
+                            <li key={i}>{item}</li>
+                          ))}
+                        </ul>
+                      ) : (
+                        <p className="jd-empty">None listed.</p>
+                      )}
+                    </div>
+
+                    <div>
+                      <h3>Missing Skills</h3>
+                      {matchResult.missing_skills.length > 0 ? (
+                        <ul>
+                          {matchResult.missing_skills.map((item, i) => (
+                            <li key={i}>{item}</li>
+                          ))}
+                        </ul>
+                      ) : (
+                        <p className="jd-empty">No major gaps noted.</p>
+                      )}
+                    </div>
+                  </div>
                 </div>
-
-                <div>
-                  <h3>Missing Skills</h3>
-                  {matchResult.missing_skills.length > 0 ? (
-                    <ul>
-                      {matchResult.missing_skills.map((item, i) => (
-                        <li key={i}>{item}</li>
-                      ))}
-                    </ul>
-                  ) : (
-                    <p className="jd-empty">No major gaps noted.</p>
-                  )}
-                </div>
-              </div>
+              )}
             </div>
           )}
         </section>
