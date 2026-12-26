@@ -11,12 +11,15 @@ const JD_STORAGE_KEY = "humesh_job_description";
 
 // Match markdown links [Label](url), bare http(s) URLs, or bare email addresses
 const LINK_REGEX =
-  /\[([^\]]+)\]\((https?:\/\/[^\s)]+|mailto:[^\s)]+|tel:[^\s)]+)\)|(https?:\/\/[^\s<]+)|([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})/g;
+  /\[([^\]]+)\]\((https?:\/\/[^\s)]+|mailto:[^\s)]+|tel:[^\s)]+)\)|(https?:\/\/[^\s<>]+)|([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})/g;
 
 // Turn URLs, markdown links, and email addresses in chat messages into clickable <a> tags
 function renderMessageWithLinks(text) {
-  // Convert HTML <br> tags from the LLM into real newlines (works with white-space: pre-wrap)
-  const normalizedText = text.replace(/<br\s*\/?>/gi, "\n");
+  // Convert HTML <br> tags to newlines and unwrap angle-bracket links like <https://...> or <email@...>
+  const normalizedText = text
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<((?:https?:\/\/|mailto:|tel:)[^>\s]+)>/gi, "$1")
+    .replace(/<([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})>/g, "$1");
   const parts = [];
   let lastIndex = 0;
   let match;
@@ -43,8 +46,8 @@ function renderMessageWithLinks(text) {
         </a>
       );
     } else if (rawUrl) {
-      // Strip trailing sentence punctuation (like "." or ",") so the URL stays valid
-      const cleanUrl = rawUrl.replace(/[.,;:!?)\]]+$/, "");
+      // Strip trailing punctuation (like ".", ")", ">", or "*") so the URL stays valid
+      const cleanUrl = rawUrl.replace(/[.,;:!?)\]>*]+$/, "");
       const trailing = rawUrl.slice(cleanUrl.length);
       parts.push(
         <a

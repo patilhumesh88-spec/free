@@ -209,8 +209,9 @@ Always run scripts using the root venv:
 ---
 
 ## 5. Git Status & History Notes
-- **Latest milestone (2026-12-26):** Added Step 8 JD matching (`POST /match` + collapsible **Match JD** UI + optional JD context in `/ask`) and Render/Vercel deployment prep (`ALLOWED_ORIGINS`, `VITE_API_URL`, `Phase 5/requirements.txt`, `Phase 5/frontend/.env.example`).
+- **Latest milestone (2026-12-27):** Live deployment working on Vercel (`https://free-frontend-jet.vercel.app`) + Render (`https://free-lrs4.onrender.com`). Fixed angle-bracket autolink bug (`<https://...>`) in `Phase 5/frontend/src/App.jsx` and `Phase 5/UM.py` so GitHub/LeetCode/LinkedIn/email links render cleanly without `<` or `>`.
 - **Commit history (previous commits, newest first):**
+  - `c834b0d` feat(phase5): add Step 8 JD matching and Render/Vercel deployment prep
   - `a47d2a0` feat(phase5): polish profile prompt, add clickable links/contact info, fix <br> tags, and update docs
   - `6a10e1b` feat: add beginner-friendly Phase 5 FastAPI streaming backend and React chat UI with memory; move STREAMING.py to Phase 4 and update docs
   - `f5d89f8` feat: add STREAMING.py demo, update context.md and AGENTS.md after repo audit
