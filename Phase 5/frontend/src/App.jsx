@@ -8,6 +8,7 @@ const API_URL = `${API_BASE_URL}/ask`;
 const MATCH_URL = `${API_BASE_URL}/match`;
 const STORAGE_KEY = "humesh_chat_history";
 const JD_STORAGE_KEY = "humesh_job_description";
+const THEME_STORAGE_KEY = "humesh_theme";
 
 // Match markdown links [Label](url), bare http(s) URLs, or bare email addresses
 const LINK_REGEX =
@@ -97,6 +98,9 @@ function App() {
   // True while the backend is streaming a reply
   const [isLoading, setIsLoading] = useState(false);
 
+  // True if a request takes >5s (helps explain Render free-tier wake-up)
+  const [isSlowWait, setIsSlowWait] = useState(false);
+
   // Job Description Matching state (Step 8)
   const [showJdPanel, setShowJdPanel] = useState(false);
   const [jobDescription, setJobDescription] = useState(() => {
@@ -110,8 +114,40 @@ function App() {
   const [matchError, setMatchError] = useState("");
   const [isMatching, setIsMatching] = useState(false);
 
+  // Theme: "dark" (midnight blue night style) or "light" (warm cream)
+  const [theme, setTheme] = useState(() => {
+    try {
+      return localStorage.getItem(THEME_STORAGE_KEY) === "light"
+        ? "light"
+        : "dark";
+    } catch {
+      return "dark";
+    }
+  });
+
+  // Track which assistant message was just copied ("Copied!" feedback)
+  const [copiedIndex, setCopiedIndex] = useState(null);
+  const copyTimerRef = useRef(null);
+
   // Invisible div at the bottom of the chat used for auto-scrolling
   const bottomRef = useRef(null);
+
+  // Apply the selected theme to <html> and persist it across refreshes
+  useEffect(() => {
+    document.documentElement.setAttribute("data-theme", theme);
+    try {
+      localStorage.setItem(THEME_STORAGE_KEY, theme);
+    } catch {
+      // Ignore storage errors (e.g. private browsing restrictions)
+    }
+  }, [theme]);
+
+  // Clear copy-feedback timer if the component unmounts
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    };
+  }, []);
 
   // Auto-scroll to the bottom and save history whenever messages change
   useEffect(() => {
@@ -131,6 +167,16 @@ function App() {
       // Ignore storage errors (e.g. private browsing restrictions)
     }
   }, [jobDescription]);
+
+  // Show a friendly "waking up server" hint if loading takes longer than 5 seconds
+  useEffect(() => {
+    if (!isLoading && !isMatching) {
+      setIsSlowWait(false);
+      return;
+    }
+    const timer = setTimeout(() => setIsSlowWait(true), 5000);
+    return () => clearTimeout(timer);
+  }, [isLoading, isMatching]);
 
   // Runs when the user clicks Send or presses Enter
   async function handleSend(event) {
@@ -240,6 +286,18 @@ function App() {
     }
   }
 
+  // Copy an assistant response to the clipboard and show "Copied!" briefly
+  async function handleCopyResponse(text, index) {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedIndex(index);
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = setTimeout(() => setCopiedIndex(null), 1500);
+    } catch {
+      // Ignore clipboard errors (e.g. unsupported/blocked browser permission)
+    }
+  }
+
   // Clear the pasted Job Description and match report
   function handleClearJd() {
     setJobDescription("");
@@ -262,6 +320,20 @@ function App() {
         <h1>Humesh AI Assistant</h1>
         <div className="header-actions">
           <button
+            type="button"
+            className="header-btn theme-btn"
+            onClick={() =>
+              setTheme((prev) => (prev === "dark" ? "light" : "dark"))
+            }
+            aria-label={
+              theme === "dark"
+                ? "Switch to cream light mode"
+                : "Switch to night dark mode"
+            }
+          >
+            {theme === "dark" ? "☀ Cream" : "☾ Night"}
+          </button>
+          <button
             className="header-btn"
             onClick={() => setShowJdPanel((prev) => !prev)}
           >
@@ -274,9 +346,9 @@ function App() {
           <button
             className="header-btn"
             onClick={handleNewChat}
-            disabled={isLoading}
+            disabled={isLoading || messages.length === 0}
           >
-            New Chat
+            Clear Chat
           </button>
         </div>
       </header>
@@ -302,7 +374,14 @@ function App() {
               onClick={handleMatchJob}
               disabled={isMatching || !jobDescription.trim()}
             >
-              {isMatching ? "Matching..." : "Match Candidate"}
+              {isMatching ? (
+                <span className="btn-loading">
+                  <span className="spinner" aria-hidden="true" />
+                  Matching...
+                </span>
+              ) : (
+                "Match Candidate"
+              )}
             </button>
             <button
               className="header-btn"
@@ -312,6 +391,15 @@ function App() {
               Clear JD
             </button>
           </div>
+
+          {isMatching && (
+            <p className="jd-loading">
+              <span className="spinner" aria-hidden="true" />
+              {isSlowWait
+                ? "Waking up server (free tier may take ~30–60s)..."
+                : "Analyzing job description against candidate profile..."}
+            </p>
+          )}
 
           {matchError && <p className="jd-error">{matchError}</p>}
 
@@ -374,17 +462,53 @@ function App() {
           </p>
         )}
 
-        {messages.map((msg, index) => (
-          <div key={index} className={`message ${msg.role}`}>
-            <div className="bubble">
-              {msg.content
-                ? renderMessageWithLinks(msg.content)
-                : isLoading && msg.role === "assistant"
-                  ? "..."
-                  : ""}
+        {messages.map((msg, index) => {
+          const isStreamingThis =
+            isLoading &&
+            msg.role === "assistant" &&
+            index === messages.length - 1;
+
+          return (
+            <div key={index} className={`message ${msg.role}`}>
+              <div className="message-content">
+                <div className="bubble">
+                  {msg.content ? (
+                    <>
+                      {renderMessageWithLinks(msg.content)}
+                      {isStreamingThis && (
+                        <span className="typing-cursor" aria-hidden="true" />
+                      )}
+                    </>
+                  ) : isStreamingThis ? (
+                    <span className="typing-indicator" aria-label="Assistant is typing">
+                      <span className="typing-dots" aria-hidden="true">
+                        <span />
+                        <span />
+                        <span />
+                      </span>
+                      <span className="typing-label">
+                        {isSlowWait
+                          ? "Waking up server (free tier may take ~30–60s)..."
+                          : "Thinking..."}
+                      </span>
+                    </span>
+                  ) : null}
+                </div>
+
+                {/* Copy button shown below each completed assistant reply */}
+                {msg.role === "assistant" && msg.content && !isStreamingThis && (
+                  <button
+                    type="button"
+                    className="copy-btn"
+                    onClick={() => handleCopyResponse(msg.content, index)}
+                  >
+                    {copiedIndex === index ? "Copied!" : "Copy"}
+                  </button>
+                )}
+              </div>
             </div>
-          </div>
-        ))}
+          );
+        })}
 
         {/* Target element for auto-scroll */}
         <div ref={bottomRef} />
@@ -392,15 +516,28 @@ function App() {
 
       {/* Input box + Send button */}
       <form className="input-bar" onSubmit={handleSend}>
-        <input
-          type="text"
+        <textarea
+          rows={1}
           value={input}
           onChange={(e) => setInput(e.target.value)}
-          placeholder="Type your question..."
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+              e.preventDefault();
+              handleSend(e);
+            }
+          }}
+          placeholder="Type your question... (Enter to send, Shift+Enter for newline)"
           disabled={isLoading}
         />
         <button type="submit" disabled={isLoading || !input.trim()}>
-          {isLoading ? "Sending..." : "Send"}
+          {isLoading ? (
+            <span className="btn-loading">
+              <span className="spinner" aria-hidden="true" />
+              Sending...
+            </span>
+          ) : (
+            "Send"
+          )}
         </button>
       </form>
     </div>

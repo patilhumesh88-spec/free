@@ -153,7 +153,10 @@ Always run scripts using the root venv:
   - Uses explicit `if msg.role == "user": ... else: ...` narrowing for Pylance/Groq `ChatCompletionMessageParam`.
 - **`frontend/` (React 19 + Vite 6 + plain CSS):**
   - Reads backend URL from `VITE_API_URL` (falls back to `http://127.0.0.1:8000`; documented in `.env.example`) for Vercel deployment.
-  - Minimal ChatGPT-style UI (`App.jsx`, `App.css`): chat window, input box, Send button, live streaming via `fetch()` + `response.body.getReader()` + `TextDecoder()`, clickable markdown/raw URLs and email links (`renderMessageWithLinks`, converts `<br>` tags to `\n`, `overflow-wrap: anywhere`), collapsible **Match JD** panel (Step 8, persists JD in `localStorage` under `humesh_job_description`, renders structured match card, shares JD with chat), auto-scroll (`bottomRef` + `useEffect`), `localStorage` conversation history (`humesh_chat_history`, wrapped in `try/catch`), and New Chat button.
+  - Polished ChatGPT-style UI (`App.jsx`, `App.css`):
+    - Night-blue dark mode (`#0f172a` midnight slate, `#2563eb` user bubbles) & warm cream light mode (`#f6f0e1` cream, `#243b53` user bubbles) toggle persisted in `localStorage` (`humesh_theme`).
+    - Live streaming via `fetch()` + `response.body.getReader()` + `TextDecoder()`, typing animation (bouncing dots + blinking cursor), spinners & 5s Render cold-start hint, and `Copy` button (`Copied!` feedback) beneath assistant replies.
+    - Enter to send (`<textarea>`, `Shift+Enter` for newline, IME-safe), mobile responsive (`100dvh`, `@media (max-width: 600px)`, 16px mobile input), clickable links (`renderMessageWithLinks`: unwraps `<https://...>`, converts `<br>` to `\n`, `mailto:` emails), collapsible **Match JD** panel (`humesh_job_description`), auto-scroll, `localStorage` history (`humesh_chat_history`, wrapped in `try/catch`), and **Clear Chat** button.
   - `.gitignore` updated with `node_modules/` and `dist/`.
 - **Verified:** `npm run build` passed (`✓ built in 519ms`); offline `TestClient` verified CORS + `history` narrowing; live tests against Groq verified streaming (`613` chunks for `"Tell me about this candidate."`) and 2-turn memory (`"Tell me about his projects."` → `"Which one was the hardest?"` correctly resolved `"one"` to the projects and honestly declined to fabricate which was hardest).
 
@@ -209,8 +212,9 @@ Always run scripts using the root venv:
 ---
 
 ## 5. Git Status & History Notes
-- **Latest milestone (2026-12-27):** Live deployment working on Vercel (`https://free-frontend-jet.vercel.app`) + Render (`https://free-lrs4.onrender.com`). Fixed angle-bracket autolink bug (`<https://...>`) in `Phase 5/frontend/src/App.jsx` and `Phase 5/UM.py` so GitHub/LeetCode/LinkedIn/email links render cleanly without `<` or `>`.
+- **Latest milestone (2026-12-27):** Finished final UI polish for `Phase 5/frontend/` — night-blue dark / warm cream light theme toggle (`humesh_theme`), typing animation (bouncing dots + blinking cursor), Enter-to-send `<textarea>` (`Shift+Enter` for newline), loading spinners + 5s Render wake-up hint, mobile responsiveness (`100dvh`), **Clear Chat** button, and **Copy** response button.
 - **Commit history (previous commits, newest first):**
+  - `77fb15d` fix(phase5): strip angle brackets from links in chat UI and prompt
   - `c834b0d` feat(phase5): add Step 8 JD matching and Render/Vercel deployment prep
   - `a47d2a0` feat(phase5): polish profile prompt, add clickable links/contact info, fix <br> tags, and update docs
   - `6a10e1b` feat: add beginner-friendly Phase 5 FastAPI streaming backend and React chat UI with memory; move STREAMING.py to Phase 4 and update docs
