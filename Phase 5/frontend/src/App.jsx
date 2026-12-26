@@ -426,20 +426,6 @@ function App() {
     await sendQuestion(input);
   }
 
-  // Quick action: generate resume-based interview questions (uses JD if attached)
-  function handleInterviewQuestions() {
-    setShowToolsPanel(false);
-    const hasJd = Boolean(jobDescription.trim());
-    const prompt = isHindi
-      ? hasJd
-        ? "Humesh के प्रोफ़ाइल और दिए गए Job Description के आधार पर 8 अच्छे इंटरव्यू प्रश्न बनाओ — Technical, Projects और Behavioral श्रेणियों में बांटकर।"
-        : "Humesh के प्रोफ़ाइल और प्रोजेक्ट्स के आधार पर 8 अच्छे इंटरव्यू प्रश्न बनाओ — Technical, Projects और Behavioral श्रेणियों में बांटकर।"
-      : hasJd
-        ? "Generate 8 tailored interview questions based on Humesh's profile and the attached Job Description, grouped into Technical, Projects, and Behavioral."
-        : "Generate 8 tailored interview questions based on Humesh's skills and projects, grouped into Technical, Projects, and Behavioral.";
-    sendQuestion(prompt);
-  }
-
   // Quick action: honest recruiter pitch ("Why should we hire this candidate?")
   function handleWhyHire() {
     setShowToolsPanel(false);
@@ -452,12 +438,6 @@ function App() {
         ? "Why should we hire this candidate for the attached Job Description? Give an honest, structured pitch using only the provided profile data, including key strengths and any gaps."
         : "Why should we hire this candidate? Give an honest, structured pitch highlighting verified strengths, projects, and any honest limitations using only the provided data.";
     sendQuestion(prompt);
-  }
-
-  // Export the chat as PDF using the browser's clean print dialog (@media print)
-  function handleExportPdf() {
-    setShowToolsPanel(false);
-    window.print();
   }
 
   // Clear the chat window and saved history to start fresh
@@ -587,13 +567,7 @@ function App() {
         </div>
       </header>
 
-      {/* Shown only when exporting chat via browser Print → Save as PDF */}
-      <div className="print-only-header">
-        <h1>_humesh7 — Candidate Chat Transcript</h1>
-        <p>Exported {new Date().toLocaleString()}</p>
-      </div>
-
-      {/* Collapsible Tools Drawer: Language, Auto-Speak, Quick Modes, PDF Export */}
+      {/* Collapsible Tools Drawer: Language, Auto-Speak, and Why Hire mode */}
       {showToolsPanel && (
         <section className="tools-panel" aria-label="Chat tools">
           <div className="tools-row">
@@ -639,26 +613,10 @@ function App() {
             <button
               type="button"
               className="tool-action-btn"
-              onClick={handleInterviewQuestions}
-              disabled={isLoading}
-            >
-              {isHindi ? "इंटरव्यू प्रश्न" : "Interview Questions"}
-            </button>
-            <button
-              type="button"
-              className="tool-action-btn"
               onClick={handleWhyHire}
               disabled={isLoading}
             >
               {isHindi ? "क्यों हायर करें?" : "Why Hire?"}
-            </button>
-            <button
-              type="button"
-              className="tool-action-btn"
-              onClick={handleExportPdf}
-              disabled={messages.length === 0}
-            >
-              {isHindi ? "PDF एक्सपोर्ट" : "Export PDF"}
             </button>
           </div>
         </section>

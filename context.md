@@ -155,7 +155,7 @@ Always run scripts using the root venv:
   - Reads backend URL from `VITE_API_URL` (falls back to `http://127.0.0.1:8000`; documented in `.env.example`) for Vercel deployment.
   - Polished `_humesh7` ChatGPT-style UI (`App.jsx`, `App.css`):
     - Floating rounded translucent glass bars (`backdrop-filter: blur(18px)`) over a subtle animated ambient glow, with Night (`#0f172a` midnight slate, `#2563eb` user bubbles) & Cream (`#f6f0e1` warm cream, `#243b53` user bubbles) toggle (`humesh_theme`).
-    - Collapsible **Tools** drawer: English / Hindi (`EN` / `हिंदी`, `humesh_language`), **Auto-Speak** toggle (`humesh_auto_speak`), **Interview Questions**, **Why Hire?**, and **Export PDF** (`@media print` clean white PDF layout, 0 extra packages).
+    - Collapsible **Tools** drawer: English / Hindi (`EN` / `हिंदी`, `humesh_language`), **Auto-Speak** toggle (`humesh_auto_speak`), and **Why Hire?**.
     - Free browser voice support: Speech-to-Text mic button (`SpeechRecognition`, `en-IN`/`hi-IN`) inside `.input-bar`, and Text-to-Speech **Speak / Stop** button (`speechSynthesis`, strips URLs/markdown) beside **Copy** below each completed reply.
     - Scroll-responsive **Match JD** panel (`humesh_job_description`) with `Expand JD` / `Shrink JD` toggle and animated color-coded match percentage progress bar.
     - Live streaming, typing animation, spinners & 5s Render cold-start hint, Enter to send (`Shift+Enter` for newline, IME-safe), mobile responsive (`100dvh`, `16px` mobile input), clickable links (`renderMessageWithLinks`: unwraps `<https://...>`, converts `<br>` to `\n`, `mailto:` emails), auto-scroll, `localStorage` history (`humesh_chat_history`, wrapped in `try/catch`), and **Clear Chat** button.
