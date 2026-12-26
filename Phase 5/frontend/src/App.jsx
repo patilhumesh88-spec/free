@@ -45,6 +45,23 @@ const SEASON_OPTIONS = [
   { id: "autumn", label: "🍂 Autumn", labelHi: "🍂 पतझड़" },
 ];
 
+// Deterministic ash/dust specks burst from each chat bubble during the Thanos Snap clear
+const SNAP_DUST_SPECKS = Array.from({ length: 20 }, (_, idx) => {
+  const seed = (idx + 3) * 43.17;
+  const frac = (n) => n - Math.floor(n);
+  return {
+    id: idx,
+    left: `${(frac(Math.sin(seed) * 9137.31) * 96 + 2).toFixed(1)}%`,
+    top: `${(frac(Math.sin(seed + 1.3) * 5321.17) * 86 + 7).toFixed(1)}%`,
+    size: `${(2.5 + frac(Math.sin(seed + 2.9) * 3197.43) * 4.5).toFixed(1)}px`,
+    tx: `${(55 + frac(Math.sin(seed + 4.1) * 7621.89) * 145).toFixed(0)}px`,
+    ty: `${(-(20 + frac(Math.sin(seed + 5.7) * 4519.61) * 95)).toFixed(0)}px`,
+    rot: `${((frac(Math.sin(seed + 6.9) * 2843.27) - 0.5) * 320).toFixed(0)}deg`,
+    delay: `${(frac(Math.sin(seed + 8.3) * 6133.51) * 0.28).toFixed(2)}s`,
+    variant: idx % 3,
+  };
+});
+
 // Clean markdown/URLs/HTML before reading an answer aloud so TTS sounds natural
 function cleanTextForSpeech(text) {
   return text
@@ -505,6 +522,10 @@ function App() {
   const [copiedIndex, setCopiedIndex] = useState(null);
   const copyTimerRef = useRef(null);
 
+  // Thanos Snap dust-wipe animation state for Clear Chat
+  const [isSnapping, setIsSnapping] = useState(false);
+  const snapTimerRef = useRef(null);
+
   // Invisible div at the bottom of the chat used for auto-scrolling
   const bottomRef = useRef(null);
 
@@ -552,6 +573,7 @@ function App() {
   useEffect(() => {
     return () => {
       if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+      if (snapTimerRef.current) clearTimeout(snapTimerRef.current);
       if (recognitionRef.current) recognitionRef.current.stop();
       if ("speechSynthesis" in window) window.speechSynthesis.cancel();
     };
@@ -790,11 +812,30 @@ function App() {
     sendQuestion(prompt);
   }
 
-  // Clear the chat window and saved history to start fresh
+  // Clear the chat with a Thanos Snap dust-wipe animation
   function handleNewChat() {
+    if (isSnapping || messages.length === 0) return;
     stopSpeaking();
-    setMessages([]);
-    localStorage.removeItem(STORAGE_KEY);
+
+    const prefersReduced =
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+
+    if (prefersReduced) {
+      setMessages([]);
+      localStorage.removeItem(STORAGE_KEY);
+      return;
+    }
+
+    setIsSnapping(true);
+    // Keep total wait crisp (~1.2s + slight cap for long chats)
+    const staggerMs = Math.min(messages.length - 1, 6) * 55;
+    if (snapTimerRef.current) clearTimeout(snapTimerRef.current);
+    snapTimerRef.current = setTimeout(() => {
+      setMessages([]);
+      localStorage.removeItem(STORAGE_KEY);
+      setIsSnapping(false);
+    }, 1050 + staggerMs);
   }
 
   // Send the pasted Job Description to POST /match and display the structured result
@@ -944,9 +985,9 @@ function App() {
           <button
             className="header-btn"
             onClick={handleNewChat}
-            disabled={isLoading || messages.length === 0}
+            disabled={isLoading || isSnapping || messages.length === 0}
           >
-            Clear Chat
+            {isSnapping ? (isHindi ? "मिट रहा..." : "Clearing...") : "Clear Chat"}
           </button>
         </div>
       </header>
@@ -1192,8 +1233,8 @@ function App() {
       )}
 
       {/* Scrollable chat window */}
-      <main className="chat-window">
-        {messages.length === 0 && (
+      <main className={`chat-window ${isSnapping ? "snapping" : ""}`}>
+        {messages.length === 0 && !isSnapping && (
           <p className="empty-state">
             {isHindi
               ? "Humesh की स्किल्स, शिक्षा या प्रोजेक्ट्स के बारे में कुछ भी पूछें।"
@@ -1206,9 +1247,14 @@ function App() {
             isLoading &&
             msg.role === "assistant" &&
             index === messages.length - 1;
+          const snapDelay = `${Math.min(index, 6) * 55}ms`;
 
           return (
-            <div key={index} className={`message ${msg.role}`}>
+            <div
+              key={index}
+              className={`message ${msg.role} ${isSnapping ? "snap-away" : ""}`}
+              style={isSnapping ? { "--snap-delay": snapDelay } : undefined}
+            >
               <div className="message-content">
                 <div
                   className={`bubble ${msg.role === "assistant" ? "markdown-body" : ""}`}
@@ -1238,8 +1284,30 @@ function App() {
                   ) : null}
                 </div>
 
+                {/* Floating ash/dust specks burst outside .bubble so clip-path never clips them */}
+                {isSnapping && (
+                  <span className="dust-burst" aria-hidden="true">
+                    {SNAP_DUST_SPECKS.map((s) => (
+                      <span
+                        key={s.id}
+                        className={`dust-speck variant-${s.variant}`}
+                        style={{
+                          left: s.left,
+                          top: s.top,
+                          width: s.size,
+                          height: s.size,
+                          "--tx": s.tx,
+                          "--ty": s.ty,
+                          "--rot": s.rot,
+                          animationDelay: `calc(${snapDelay} + ${s.delay})`,
+                        }}
+                      />
+                    ))}
+                  </span>
+                )}
+
                 {/* Copy & Speak buttons shown below each completed assistant reply */}
-                {msg.role === "assistant" && msg.content && !isStreamingThis && (
+                {msg.role === "assistant" && msg.content && !isStreamingThis && !isSnapping && (
                   <div className="message-actions">
                     <button
                       type="button"
@@ -1297,13 +1365,13 @@ function App() {
               ? "अपना सवाल लिखें या माइक दबाएँ... (भेजने के लिए Enter)"
               : "Type or speak your question... (Enter to send)"
           }
-          disabled={isLoading}
+          disabled={isLoading || isSnapping}
         />
         <button
           type="button"
           className={`mic-btn ${isListening ? "listening" : ""}`}
           onClick={handleToggleVoice}
-          disabled={isLoading}
+          disabled={isLoading || isSnapping}
           aria-label={isListening ? "Stop voice input" : "Start voice input"}
           title={
             isListening
@@ -1317,7 +1385,11 @@ function App() {
         >
           {isListening ? "■" : "🎤"}
         </button>
-        <button type="submit" className="send-btn" disabled={isLoading || !input.trim()}>
+        <button
+          type="submit"
+          className="send-btn"
+          disabled={isLoading || isSnapping || !input.trim()}
+        >
           {isLoading ? (
             <span className="btn-loading">
               <span className="spinner" aria-hidden="true" />

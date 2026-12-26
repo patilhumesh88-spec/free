@@ -158,7 +158,7 @@ Always run scripts using the root venv:
     - Collapsible **Tools** drawer: English / Hindi (`EN` / `हिंदी`, `humesh_language`), **Auto-Speak** toggle (`humesh_auto_speak`), **Season** ambient animation (`Auto` by calendar month: Dec–Feb snowfall, Mar–May cherry blossoms, Jun–Aug rain, Sep–Nov autumn leaves, with manual preview pills + **Animation On/Off** toggle, `humesh_season_fx` / `humesh_season_override`), and **Why Hire?**.
     - Free browser voice support: Speech-to-Text mic button (`SpeechRecognition`, `en-IN`/`hi-IN`) inside `.input-bar`, and Text-to-Speech **Speak / Stop** button (`speechSynthesis`, strips URLs/markdown) beside **Copy** below each completed reply.
     - Scroll-responsive **Match JD** panel (`humesh_job_description`) with `Expand JD` / `Shrink JD` toggle and animated color-coded match percentage progress bar.
-    - Live streaming, typing animation, spinners & 5s Render cold-start hint, Enter to send (`Shift+Enter` for newline, IME-safe), mobile responsive (`100dvh`, `16px` mobile input), dependency-free structured markdown renderer (`renderMarkdown`: headings, bold/italic, rules, nested lists, tables, code blocks, unwraps `<https://...>`, converts `<br>` to `\n`, clickable links & `mailto:` emails), auto-scroll, `localStorage` history (`humesh_chat_history`, wrapped in `try/catch`), and **Clear Chat** button.
+    - Live streaming, typing animation, spinners & 5s Render cold-start hint, Enter to send (`Shift+Enter` for newline, IME-safe), mobile responsive (`100dvh`, `16px` mobile input), dependency-free structured markdown renderer (`renderMarkdown`: headings, bold/italic, rules, nested lists, tables, code blocks, unwraps `<https://...>`, converts `<br>` to `\n`, clickable links & `mailto:` emails), auto-scroll, `localStorage` history (`humesh_chat_history`, wrapped in `try/catch`), and **Clear Chat** button with Thanos Snap dust-wipe animation.
   - `.gitignore` updated with `node_modules/` and `dist/`.
 - **Verified:** `npm run build` passed (`✓ built in 519ms`); offline `TestClient` verified CORS + `history` narrowing; live tests against Groq verified streaming (`613` chunks for `"Tell me about this candidate."`) and 2-turn memory (`"Tell me about his projects."` → `"Which one was the hardest?"` correctly resolved `"one"` to the projects and honestly declined to fabricate which was hardest).
 
@@ -214,8 +214,9 @@ Always run scripts using the root venv:
 ---
 
 ## 5. Git Status & History Notes
-- **Latest milestone (2026-12-27):** Added seasonal ambient animations (`snow` Dec–Feb, `blossom` Mar–May, `rain` Jun–Aug, `autumn` Sep–Nov) with **Auto / manual season picker** and **Animation On/Off** toggle inside **Tools** (`humesh_season_fx` / `humesh_season_override`), plus fixed recursive markdown regex hang (`fa58dab`).
+- **Latest milestone (2026-12-27):** Added Thanos Snap dust-wipe animation on **Clear Chat** (`thanos-dissolve` + 20 ash specks per bubble, respects `prefers-reduced-motion`), stopped local dev servers (live on Vercel + Render).
 - **Commit history (previous commits, newest first):**
+  - `3ccb49c` feat(phase5): add month-based seasonal animations with on/off toggle
   - `fa58dab` fix(phase5): prevent infinite loop in recursive markdown regex
   - `95a487f` feat(phase5): render structured markdown cleanly in assistant replies
   - `6cdcd02` chore(phase5): remove Interview Questions and Export PDF from Tools drawer
