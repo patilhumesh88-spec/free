@@ -44,9 +44,11 @@ ai-engineering/
 │   ├── PROMPT_CHAINING.py        # Basic 3-step prompt chaining demo (resume -> JD -> match)
 │   └── STREAMING.py              # Groq streaming completion demo (moved from root)
 └── Phase 5/
-    ├── api.py                    # Beginner-friendly FastAPI streaming backend (POST /ask, CORS, history)
-    ├── UM.py                     # Candidate profile models, Groq client, and system prompt
-    └── frontend/                 # Minimal React + Vite + CSS Chat UI (Fetch API + streaming + auto-scroll)
+    ├── api.py                    # FastAPI backend (POST /ask streaming, POST /match JD JSON, EN/HI, CORS)
+    ├── requirements.txt          # Pinned 5 backend deps for Render deploy only (local dev uses root uv .venv)
+    ├── UM.py                     # Candidate profile models, Groq client, real links, and single system_prompt
+    └── frontend/                 # React 19 + Vite 6 + CSS Chat UI (_humesh7, Night/Cream glass, voice, seasons)
+        ├── .env.example          # Documents VITE_API_URL for Vercel deployment
         ├── index.html
         ├── package.json
         ├── vite.config.js
@@ -162,7 +164,20 @@ Always run scripts using the root venv:
   - `.gitignore` updated with `node_modules/` and `dist/`.
 - **Verified:** `npm run build` passed (`✓ built in 519ms`); offline `TestClient` verified CORS + `history` narrowing; live tests against Groq verified streaming (`613` chunks for `"Tell me about this candidate."`) and 2-turn memory (`"Tell me about his projects."` → `"Which one was the hardest?"` correctly resolved `"one"` to the projects and honestly declined to fabricate which was hardest).
 
-### Latest Session Checkpoint (2026-12-26 — Phase 5 Polished, Clickable Links, Contact Info & `<br>` Fix)
+### Latest Session Checkpoint (2026-12-27 — Phase 5 Complete & Live on Vercel + Render)
+- **Live URLs:**
+  - **Frontend (Vercel, Root Dir `Phase 5/frontend`):** `https://free-frontend-jet.vercel.app` (`VITE_API_URL` = Render URL, type **Config**).
+  - **Backend (Render, Root Dir `Phase 5`):** `https://free-lrs4.onrender.com` (`ALLOWED_ORIGINS` = `https://free-frontend-jet.vercel.app`, `GROQ_API_KEY`, `PYTHON_VERSION=3.11.11`, `MY_PHONE_NO` optional — left unset publicly shows "not provided").
+- **What was completed (2026-12-26 / 2026-12-27):**
+  1. Completed **Step 8 JD Matching** (`POST /match` strict Pydantic `JobMatchResult`, optional `job_description` in `POST /ask`) with scroll-responsive **Match JD** panel, `Expand JD`/`Shrink JD` toggle, and color-coded animated progress bar.
+  2. Added **Render + Vercel** deployment prep (`ALLOWED_ORIGINS`, `VITE_API_URL`, `Phase 5/requirements.txt`, `Phase 5/frontend/.env.example`), debugged and fixed `Invalid API Key` (401) and preview-vs-production CORS URLs.
+  3. Fixed `<https://...>` angle-bracket links in `App.jsx` & `UM.py` and added a dependency-free **structured markdown renderer** (`renderMarkdown` + `renderInlineMarkdown` with fresh local `RegExp` per recursive call — fixed infinite-loop hang `fa58dab`).
+  4. Polished `_humesh7` UI: floating rounded translucent glass bars, **Night** (bluish dark) / **Cream** (light) theme toggle, typing animation + blinking cursor, loading spinners + 5s Render cold-start hint, Enter-to-send (`Shift+Enter` newline), mobile responsive (`100dvh`), **Copy** + **Speak / Stop** buttons, **Clear Chat** with **Thanos Snap** dust-wipe animation.
+  5. Added collapsible **Tools** drawer: **English / Hindi** (`EN` / `हिंदी` across `/ask` & `/match`), free browser **Speech-to-Text** mic button & **Text-to-Speech** (`Auto-Speak`), **Why Hire?**, and **month-based seasonal ambient animations** (`snow`, `blossom`, `rain`, `autumn` + `Auto`/preview pills + **Animation On/Off** toggle). Removed *Interview Questions* and *Export PDF* per user request; skipped *Upload Resume* for now.
+  6. Stopped both local dev servers (`uvicorn` `8000`, `vite` `5173`). Final live build: `~19.9 KB CSS` + `~246 KB JS` (`~82 KB` gzipped); all UI/animations run client-side (0 extra Render load).
+- **Suggested next step:** Begin Phase 6 (or next learning topic) or optionally add a 1-line "hardest project" note in `Phase 5/UM.py` / fix remaining Phase 1–4 audit items from `2026-12-24`.
+
+- **Previous milestone (2026-12-26 — Phase 5 Polished, Clickable Links, Contact Info & `<br>` Fix):**
 - **What was completed (2026-12-26):**
   1. Audited `Phase 5/` step-by-step (Steps 1–7) and confirmed all 7 assignment steps were implemented in beginner-friendly style.
   2. Polished [UM.py](Phase%205/UM.py): removed unused imports (`path`, `ChatCompletionMessageParam`, `json`), fixed typos (`SKNSITS`, `experience`, `Tutedude Data Science`), tidied `Skills` formatting, built clean JSON `candidate_data` with a single `system_prompt` reused by [api.py](Phase%205/api.py).
@@ -216,6 +231,7 @@ Always run scripts using the root venv:
 ## 5. Git Status & History Notes
 - **Latest milestone (2026-12-27):** Added Thanos Snap dust-wipe animation on **Clear Chat** (`thanos-dissolve` + 20 ash specks per bubble, respects `prefers-reduced-motion`), stopped local dev servers (live on Vercel + Render).
 - **Commit history (previous commits, newest first):**
+  - `48fcf70` feat(phase5): add Thanos Snap dust-wipe animation on Clear Chat
   - `3ccb49c` feat(phase5): add month-based seasonal animations with on/off toggle
   - `fa58dab` fix(phase5): prevent infinite loop in recursive markdown regex
   - `95a487f` feat(phase5): render structured markdown cleanly in assistant replies
