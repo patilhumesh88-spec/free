@@ -145,18 +145,20 @@ Always run scripts using the root venv:
 ### Phase 5 — Full-Stack Candidate Chat (`Phase 5/`)
 - **`UM.py`:** Candidate profile models (`my_info`, `projects`), Groq client (`openai/gpt-oss-20b`), real `github`/`leetcode`/`linkedin` + project repo URLs, `email` (`patilhumesh88@gmail.com`), runtime `phone_no` loaded from `MY_PHONE_NO` in `.env` (never hardcoded in git), clean JSON `candidate_data`, and the single `system_prompt` reused by `api.py`.
 - **`api.py` (FastAPI + StreamingResponse):**
-  - `GET /` health check, `POST /ask` accepting `{ "question": str, "history": [{ "role": "user"|"assistant", "content": str }], "job_description": str }` (`history` defaults to `[]`, capped to last `20` messages; optional `job_description` enables JD follow-ups in chat).
-  - `POST /match` (Step 8) accepts `{ "job_description": str }`, excludes `phone_no`, wraps `<candidate_data>` and `<job_description>`, calls Groq with strict `json_schema`, and returns validated `JobMatchResult` (`is_suitable`, `suitability_verdict`, `match_percentage`, `strengths`, `missing_skills`, `should_interview`, `interview_reason`, `summary`).
+  - `GET /` health check, `POST /ask` accepting `{ "question": str, "history": [{ "role": "user"|"assistant", "content": str }], "job_description": str, "language": "en"|"hi" }` (`history` defaults to `[]`, capped to last `20` messages; optional `job_description` enables JD follow-ups in chat; `language` defaults to `"en"`).
+  - `POST /match` (Step 8) accepts `{ "job_description": str, "language": "en"|"hi" }`, excludes `phone_no`, wraps `<candidate_data>` and `<job_description>`, calls Groq with strict `json_schema`, and returns validated `JobMatchResult` (`is_suitable`, `suitability_verdict` kept in English even in Hindi mode, `match_percentage`, `strengths`, `missing_skills`, `should_interview`, `interview_reason`, `summary`).
   - Reuses `client`, `model`, `temperature`, `my_info`, `projects`, and `system_prompt` from `UM.py`.
   - `CORSMiddleware` reads comma-separated `ALLOWED_ORIGINS` env var (defaults to `http://localhost:5173,http://127.0.0.1:5173`).
   - `Phase 5/requirements.txt` pins the 5 backend packages (`fastapi`, `uvicorn`, `groq`, `pydantic`, `python-dotenv`) for Render deployment only (local dev still uses root `uv` `.venv/`).
   - Uses explicit `if msg.role == "user": ... else: ...` narrowing for Pylance/Groq `ChatCompletionMessageParam`.
 - **`frontend/` (React 19 + Vite 6 + plain CSS):**
   - Reads backend URL from `VITE_API_URL` (falls back to `http://127.0.0.1:8000`; documented in `.env.example`) for Vercel deployment.
-  - Polished ChatGPT-style UI (`App.jsx`, `App.css`):
-    - Night-blue dark mode (`#0f172a` midnight slate, `#2563eb` user bubbles) & warm cream light mode (`#f6f0e1` cream, `#243b53` user bubbles) toggle persisted in `localStorage` (`humesh_theme`).
-    - Live streaming via `fetch()` + `response.body.getReader()` + `TextDecoder()`, typing animation (bouncing dots + blinking cursor), spinners & 5s Render cold-start hint, and `Copy` button (`Copied!` feedback) beneath assistant replies.
-    - Enter to send (`<textarea>`, `Shift+Enter` for newline, IME-safe), mobile responsive (`100dvh`, `@media (max-width: 600px)`, 16px mobile input), clickable links (`renderMessageWithLinks`: unwraps `<https://...>`, converts `<br>` to `\n`, `mailto:` emails), collapsible **Match JD** panel (`humesh_job_description`), auto-scroll, `localStorage` history (`humesh_chat_history`, wrapped in `try/catch`), and **Clear Chat** button.
+  - Polished `_humesh7` ChatGPT-style UI (`App.jsx`, `App.css`):
+    - Floating rounded translucent glass bars (`backdrop-filter: blur(18px)`) over a subtle animated ambient glow, with Night (`#0f172a` midnight slate, `#2563eb` user bubbles) & Cream (`#f6f0e1` warm cream, `#243b53` user bubbles) toggle (`humesh_theme`).
+    - Collapsible **Tools** drawer: English / Hindi (`EN` / `हिंदी`, `humesh_language`), **Auto-Speak** toggle (`humesh_auto_speak`), **Interview Questions**, **Why Hire?**, and **Export PDF** (`@media print` clean white PDF layout, 0 extra packages).
+    - Free browser voice support: Speech-to-Text mic button (`SpeechRecognition`, `en-IN`/`hi-IN`) inside `.input-bar`, and Text-to-Speech **Speak / Stop** button (`speechSynthesis`, strips URLs/markdown) beside **Copy** below each completed reply.
+    - Scroll-responsive **Match JD** panel (`humesh_job_description`) with `Expand JD` / `Shrink JD` toggle and animated color-coded match percentage progress bar.
+    - Live streaming, typing animation, spinners & 5s Render cold-start hint, Enter to send (`Shift+Enter` for newline, IME-safe), mobile responsive (`100dvh`, `16px` mobile input), clickable links (`renderMessageWithLinks`: unwraps `<https://...>`, converts `<br>` to `\n`, `mailto:` emails), auto-scroll, `localStorage` history (`humesh_chat_history`, wrapped in `try/catch`), and **Clear Chat** button.
   - `.gitignore` updated with `node_modules/` and `dist/`.
 - **Verified:** `npm run build` passed (`✓ built in 519ms`); offline `TestClient` verified CORS + `history` narrowing; live tests against Groq verified streaming (`613` chunks for `"Tell me about this candidate."`) and 2-turn memory (`"Tell me about his projects."` → `"Which one was the hardest?"` correctly resolved `"one"` to the projects and honestly declined to fabricate which was hardest).
 
@@ -212,8 +214,12 @@ Always run scripts using the root venv:
 ---
 
 ## 5. Git Status & History Notes
-- **Latest milestone (2026-12-27):** Finished final UI polish for `Phase 5/frontend/` — night-blue dark / warm cream light theme toggle (`humesh_theme`), typing animation (bouncing dots + blinking cursor), Enter-to-send `<textarea>` (`Shift+Enter` for newline), loading spinners + 5s Render wake-up hint, mobile responsiveness (`100dvh`), **Clear Chat** button, and **Copy** response button.
+- **Latest milestone (2026-12-27):** Added collapsible **Tools** drawer with English/Hindi multilingual support (`/ask` + `/match`), free browser voice input (STT) & Text-to-Speech (TTS + Auto-Speak), **Interview Questions**, **Why Hire?**, and **Export PDF** (`@media print`); also fixed scroll-responsive **Match JD** panel + progress bar and floating rounded glass Night/Cream UI (`_humesh7`).
 - **Commit history (previous commits, newest first):**
+  - `93d22f0` feat(phase5): fix JD collapse, add scroll-responsive height and match progress bar
+  - `033c921` style(phase5): rename header title to _humesh7
+  - `baeb552` style(phase5): make top bar, JD panel, and input bar rounded translucent glass
+  - `5ac277e` feat(phase5): add night/cream theme toggle and final UI polish
   - `77fb15d` fix(phase5): strip angle brackets from links in chat UI and prompt
   - `c834b0d` feat(phase5): add Step 8 JD matching and Render/Vercel deployment prep
   - `a47d2a0` feat(phase5): polish profile prompt, add clickable links/contact info, fix <br> tags, and update docs

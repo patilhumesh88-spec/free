@@ -9,6 +9,20 @@ const MATCH_URL = `${API_BASE_URL}/match`;
 const STORAGE_KEY = "humesh_chat_history";
 const JD_STORAGE_KEY = "humesh_job_description";
 const THEME_STORAGE_KEY = "humesh_theme";
+const LANG_STORAGE_KEY = "humesh_language";
+const AUTO_SPEAK_KEY = "humesh_auto_speak";
+
+// Clean markdown/URLs/HTML before reading an answer aloud so TTS sounds natural
+function cleanTextForSpeech(text) {
+  return text
+    .replace(/<br\s*\/?>/gi, ". ")
+    .replace(/\[([^\]]+)\]\((?:https?:\/\/|mailto:|tel:)[^)]+\)/gi, "$1")
+    .replace(/<(?:https?:\/\/|mailto:|tel:)[^>]+>/gi, "")
+    .replace(/https?:\/\/\S+/gi, "")
+    .replace(/[*_`#>]+/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
 
 // Match markdown links [Label](url), bare http(s) URLs, or bare email addresses
 const LINK_REGEX =
@@ -126,12 +140,53 @@ function App() {
     }
   });
 
+  // Tools drawer, language (EN/Hindi), and voice (STT/TTS) state
+  const [showToolsPanel, setShowToolsPanel] = useState(false);
+  const [language, setLanguage] = useState(() => {
+    try {
+      return localStorage.getItem(LANG_STORAGE_KEY) === "hi" ? "hi" : "en";
+    } catch {
+      return "en";
+    }
+  });
+  const [autoSpeak, setAutoSpeak] = useState(() => {
+    try {
+      return localStorage.getItem(AUTO_SPEAK_KEY) === "true";
+    } catch {
+      return false;
+    }
+  });
+  const [isListening, setIsListening] = useState(false);
+  const [voiceError, setVoiceError] = useState("");
+  const [speakingIndex, setSpeakingIndex] = useState(null);
+  const recognitionRef = useRef(null);
+
   // Track which assistant message was just copied ("Copied!" feedback)
   const [copiedIndex, setCopiedIndex] = useState(null);
   const copyTimerRef = useRef(null);
 
   // Invisible div at the bottom of the chat used for auto-scrolling
   const bottomRef = useRef(null);
+
+  const isHindi = language === "hi";
+
+  // Persist language preference
+  useEffect(() => {
+    try {
+      localStorage.setItem(LANG_STORAGE_KEY, language);
+    } catch {
+      // Ignore storage errors
+    }
+  }, [language]);
+
+  // Persist auto-speak preference
+  useEffect(() => {
+    try {
+      localStorage.setItem(AUTO_SPEAK_KEY, String(autoSpeak));
+    } catch {
+      // Ignore storage errors
+    }
+  }, [autoSpeak]);
 
   // Apply the selected theme to <html> and persist it across refreshes
   useEffect(() => {
@@ -143,10 +198,12 @@ function App() {
     }
   }, [theme]);
 
-  // Clear copy-feedback timer if the component unmounts
+  // Clean up timers, speech recognition, and TTS when the component unmounts
   useEffect(() => {
     return () => {
       if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+      if (recognitionRef.current) recognitionRef.current.stop();
+      if ("speechSynthesis" in window) window.speechSynthesis.cancel();
     };
   }, []);
 
@@ -179,15 +236,119 @@ function App() {
     return () => clearTimeout(timer);
   }, [isLoading, isMatching]);
 
-  // Runs when the user clicks Send or presses Enter
-  async function handleSend(event) {
-    event.preventDefault(); // Stop the page from refreshing
+  // Stop any active Text-to-Speech playback
+  function stopSpeaking() {
+    if ("speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+    }
+    setSpeakingIndex(null);
+  }
 
-    const question = input.trim();
+  // Read an assistant response aloud using the browser's free SpeechSynthesis API
+  function handleSpeak(text, index) {
+    if (!("speechSynthesis" in window)) {
+      setVoiceError(
+        isHindi
+          ? "आपका ब्राउज़र टेक्स्ट-टू-स्पीच को सपोर्ट नहीं करता।"
+          : "Your browser does not support Text-to-Speech."
+      );
+      return;
+    }
+
+    // Clicking Stop on the currently playing message cancels it
+    if (speakingIndex === index) {
+      stopSpeaking();
+      return;
+    }
+
+    setVoiceError("");
+    window.speechSynthesis.cancel();
+
+    const cleanText = cleanTextForSpeech(text);
+    if (!cleanText) return;
+
+    const utterance = new SpeechSynthesisUtterance(cleanText);
+    const targetPrefix = isHindi ? "hi" : "en";
+    utterance.lang = isHindi ? "hi-IN" : "en-IN";
+
+    // Pick a matching voice when the browser exposes one
+    const voices = window.speechSynthesis.getVoices();
+    const preferredVoice =
+      voices.find((v) => v.lang.toLowerCase() === utterance.lang.toLowerCase()) ||
+      voices.find((v) => v.lang.toLowerCase().startsWith(targetPrefix));
+    if (preferredVoice) utterance.voice = preferredVoice;
+
+    utterance.onend = () => setSpeakingIndex(null);
+    utterance.onerror = () => setSpeakingIndex(null);
+
+    setSpeakingIndex(index);
+    window.speechSynthesis.speak(utterance);
+  }
+
+  // Toggle microphone Speech-to-Text using the free browser Web Speech API
+  function handleToggleVoice() {
+    const SpeechRecognition =
+      window.SpeechRecognition || window.webkitSpeechRecognition;
+
+    if (!SpeechRecognition) {
+      setVoiceError(
+        isHindi
+          ? "वॉइस इनपुट के लिए Chrome या Edge का उपयोग करें।"
+          : "Voice input requires Chrome or Edge."
+      );
+      return;
+    }
+
+    if (isListening && recognitionRef.current) {
+      recognitionRef.current.stop();
+      setIsListening(false);
+      return;
+    }
+
+    setVoiceError("");
+    const recognition = new SpeechRecognition();
+    recognition.lang = isHindi ? "hi-IN" : "en-IN";
+    recognition.interimResults = false;
+    recognition.maxAlternatives = 1;
+
+    recognition.onresult = (event) => {
+      const transcript = event.results?.[0]?.[0]?.transcript?.trim();
+      if (transcript) {
+        setInput((prev) => (prev ? `${prev} ${transcript}` : transcript));
+      }
+    };
+
+    recognition.onerror = (event) => {
+      setIsListening(false);
+      if (event.error !== "no-speech" && event.error !== "aborted") {
+        setVoiceError(
+          isHindi
+            ? `माइक त्रुटि: ${event.error}`
+            : `Mic error: ${event.error}`
+        );
+      }
+    };
+
+    recognition.onend = () => {
+      setIsListening(false);
+    };
+
+    recognitionRef.current = recognition;
+    setIsListening(true);
+    recognition.start();
+  }
+
+  // Reusable helper to stream any question (typed or quick-action) from FastAPI
+  async function sendQuestion(rawQuestion) {
+    const question = rawQuestion.trim();
     if (!question || isLoading) return;
+
+    stopSpeaking();
+    setVoiceError("");
 
     // Save the previous messages BEFORE adding the new ones
     const history = messages;
+    const assistantIndex = history.length + 1;
 
     // Show the user's message and an empty assistant bubble immediately
     setMessages((prev) => [
@@ -198,8 +359,10 @@ function App() {
     setInput("");
     setIsLoading(true);
 
+    let fullReply = "";
+
     try {
-      // Send the question + conversation history (+ optional JD) to FastAPI
+      // Send the question + history + optional JD + selected language to FastAPI
       const response = await fetch(API_URL, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -207,6 +370,7 @@ function App() {
           question,
           history,
           job_description: jobDescription,
+          language,
         }),
       });
 
@@ -223,6 +387,7 @@ function App() {
         if (done) break;
 
         const chunkText = decoder.decode(value, { stream: true });
+        fullReply += chunkText;
 
         // Append the new chunk to the last message (the assistant bubble)
         setMessages((prev) => {
@@ -234,6 +399,10 @@ function App() {
           };
           return updated;
         });
+      }
+
+      if (autoSpeak && fullReply.trim()) {
+        handleSpeak(fullReply, assistantIndex);
       }
     } catch (error) {
       // Show a simple error inside the assistant bubble if something fails
@@ -251,8 +420,49 @@ function App() {
     }
   }
 
+  // Runs when the user clicks Send or presses Enter
+  async function handleSend(event) {
+    event.preventDefault(); // Stop the page from refreshing
+    await sendQuestion(input);
+  }
+
+  // Quick action: generate resume-based interview questions (uses JD if attached)
+  function handleInterviewQuestions() {
+    setShowToolsPanel(false);
+    const hasJd = Boolean(jobDescription.trim());
+    const prompt = isHindi
+      ? hasJd
+        ? "Humesh के प्रोफ़ाइल और दिए गए Job Description के आधार पर 8 अच्छे इंटरव्यू प्रश्न बनाओ — Technical, Projects और Behavioral श्रेणियों में बांटकर।"
+        : "Humesh के प्रोफ़ाइल और प्रोजेक्ट्स के आधार पर 8 अच्छे इंटरव्यू प्रश्न बनाओ — Technical, Projects और Behavioral श्रेणियों में बांटकर।"
+      : hasJd
+        ? "Generate 8 tailored interview questions based on Humesh's profile and the attached Job Description, grouped into Technical, Projects, and Behavioral."
+        : "Generate 8 tailored interview questions based on Humesh's skills and projects, grouped into Technical, Projects, and Behavioral.";
+    sendQuestion(prompt);
+  }
+
+  // Quick action: honest recruiter pitch ("Why should we hire this candidate?")
+  function handleWhyHire() {
+    setShowToolsPanel(false);
+    const hasJd = Boolean(jobDescription.trim());
+    const prompt = isHindi
+      ? hasJd
+        ? "हमें इस उम्मीदवार को दिए गए Job Description के लिए क्यों हायर करना चाहिए? केवल दी गई जानकारी के आधार पर ईमानदार कारण, मजबूती और कमियां बताओ।"
+        : "हमें इस उम्मीदवार को क्यों हायर करना चाहिए? केवल दी गई जानकारी के आधार पर ईमानदार कारण, मुख्य प्रोजेक्ट्स और सुधार के क्षेत्र बताओ।"
+      : hasJd
+        ? "Why should we hire this candidate for the attached Job Description? Give an honest, structured pitch using only the provided profile data, including key strengths and any gaps."
+        : "Why should we hire this candidate? Give an honest, structured pitch highlighting verified strengths, projects, and any honest limitations using only the provided data.";
+    sendQuestion(prompt);
+  }
+
+  // Export the chat as PDF using the browser's clean print dialog (@media print)
+  function handleExportPdf() {
+    setShowToolsPanel(false);
+    window.print();
+  }
+
   // Clear the chat window and saved history to start fresh
   function handleNewChat() {
+    stopSpeaking();
     setMessages([]);
     localStorage.removeItem(STORAGE_KEY);
   }
@@ -270,7 +480,7 @@ function App() {
       const response = await fetch(MATCH_URL, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ job_description: trimmedJd }),
+        body: JSON.stringify({ job_description: trimmedJd, language }),
       });
 
       if (!response.ok) {
@@ -345,8 +555,21 @@ function App() {
             {theme === "dark" ? "☀ Cream" : "☾ Night"}
           </button>
           <button
+            type="button"
             className="header-btn"
-            onClick={() => setShowJdPanel((prev) => !prev)}
+            onClick={() => {
+              setShowToolsPanel((prev) => !prev);
+              setShowJdPanel(false);
+            }}
+          >
+            {showToolsPanel ? "Hide Tools" : "Tools"}
+          </button>
+          <button
+            className="header-btn"
+            onClick={() => {
+              setShowJdPanel((prev) => !prev);
+              setShowToolsPanel(false);
+            }}
           >
             {showJdPanel
               ? "Hide JD"
@@ -363,6 +586,83 @@ function App() {
           </button>
         </div>
       </header>
+
+      {/* Shown only when exporting chat via browser Print → Save as PDF */}
+      <div className="print-only-header">
+        <h1>_humesh7 — Candidate Chat Transcript</h1>
+        <p>Exported {new Date().toLocaleString()}</p>
+      </div>
+
+      {/* Collapsible Tools Drawer: Language, Auto-Speak, Quick Modes, PDF Export */}
+      {showToolsPanel && (
+        <section className="tools-panel" aria-label="Chat tools">
+          <div className="tools-row">
+            <div className="tools-group">
+              <span className="tools-label">
+                {isHindi ? "भाषा:" : "Language:"}
+              </span>
+              <button
+                type="button"
+                className={`tool-pill ${language === "en" ? "active" : ""}`}
+                onClick={() => setLanguage("en")}
+              >
+                EN
+              </button>
+              <button
+                type="button"
+                className={`tool-pill ${language === "hi" ? "active" : ""}`}
+                onClick={() => setLanguage("hi")}
+              >
+                हिंदी
+              </button>
+            </div>
+
+            <button
+              type="button"
+              className={`tool-pill ${autoSpeak ? "active" : ""}`}
+              onClick={() => {
+                if (autoSpeak) stopSpeaking();
+                setAutoSpeak((prev) => !prev);
+              }}
+            >
+              {autoSpeak
+                ? isHindi
+                  ? "🔊 ऑटो-स्पीक: चालू"
+                  : "🔊 Auto-Speak: On"
+                : isHindi
+                  ? "🔇 ऑटो-स्पीक: बंद"
+                  : "🔇 Auto-Speak: Off"}
+            </button>
+          </div>
+
+          <div className="tools-actions">
+            <button
+              type="button"
+              className="tool-action-btn"
+              onClick={handleInterviewQuestions}
+              disabled={isLoading}
+            >
+              {isHindi ? "इंटरव्यू प्रश्न" : "Interview Questions"}
+            </button>
+            <button
+              type="button"
+              className="tool-action-btn"
+              onClick={handleWhyHire}
+              disabled={isLoading}
+            >
+              {isHindi ? "क्यों हायर करें?" : "Why Hire?"}
+            </button>
+            <button
+              type="button"
+              className="tool-action-btn"
+              onClick={handleExportPdf}
+              disabled={messages.length === 0}
+            >
+              {isHindi ? "PDF एक्सपोर्ट" : "Export PDF"}
+            </button>
+          </div>
+        </section>
+      )}
 
       {/* Collapsible Job Description Matching Panel (Step 8) */}
       {showJdPanel && (
@@ -521,7 +821,9 @@ function App() {
       <main className="chat-window">
         {messages.length === 0 && (
           <p className="empty-state">
-            Ask anything about Humesh&apos;s skills, education, or projects.
+            {isHindi
+              ? "Humesh की स्किल्स, शिक्षा या प्रोजेक्ट्स के बारे में कुछ भी पूछें।"
+              : "Ask anything about Humesh's skills, education, or projects."}
           </p>
         )}
 
@@ -558,15 +860,36 @@ function App() {
                   ) : null}
                 </div>
 
-                {/* Copy button shown below each completed assistant reply */}
+                {/* Copy & Speak buttons shown below each completed assistant reply */}
                 {msg.role === "assistant" && msg.content && !isStreamingThis && (
-                  <button
-                    type="button"
-                    className="copy-btn"
-                    onClick={() => handleCopyResponse(msg.content, index)}
-                  >
-                    {copiedIndex === index ? "Copied!" : "Copy"}
-                  </button>
+                  <div className="message-actions">
+                    <button
+                      type="button"
+                      className="copy-btn"
+                      onClick={() => handleCopyResponse(msg.content, index)}
+                    >
+                      {copiedIndex === index
+                        ? isHindi
+                          ? "कॉपी हो गया!"
+                          : "Copied!"
+                        : isHindi
+                          ? "कॉपी"
+                          : "Copy"}
+                    </button>
+                    <button
+                      type="button"
+                      className={`copy-btn ${speakingIndex === index ? "active-speak" : ""}`}
+                      onClick={() => handleSpeak(msg.content, index)}
+                    >
+                      {speakingIndex === index
+                        ? isHindi
+                          ? "■ रोकें"
+                          : "■ Stop"
+                        : isHindi
+                          ? "🔊 सुनें"
+                          : "🔊 Speak"}
+                    </button>
+                  </div>
                 )}
               </div>
             </div>
@@ -577,7 +900,9 @@ function App() {
         <div ref={bottomRef} />
       </main>
 
-      {/* Input box + Send button */}
+      {voiceError && <p className="voice-error">{voiceError}</p>}
+
+      {/* Input box + Mic + Send button */}
       <form className="input-bar" onSubmit={handleSend}>
         <textarea
           rows={1}
@@ -589,15 +914,39 @@ function App() {
               handleSend(e);
             }
           }}
-          placeholder="Type your question... (Enter to send, Shift+Enter for newline)"
+          placeholder={
+            isHindi
+              ? "अपना सवाल लिखें या माइक दबाएँ... (भेजने के लिए Enter)"
+              : "Type or speak your question... (Enter to send)"
+          }
           disabled={isLoading}
         />
-        <button type="submit" disabled={isLoading || !input.trim()}>
+        <button
+          type="button"
+          className={`mic-btn ${isListening ? "listening" : ""}`}
+          onClick={handleToggleVoice}
+          disabled={isLoading}
+          aria-label={isListening ? "Stop voice input" : "Start voice input"}
+          title={
+            isListening
+              ? isHindi
+                ? "रिकॉर्डिंग रोकें"
+                : "Stop listening"
+              : isHindi
+                ? "बोलकर पूछें"
+                : "Speak your question"
+          }
+        >
+          {isListening ? "■" : "🎤"}
+        </button>
+        <button type="submit" className="send-btn" disabled={isLoading || !input.trim()}>
           {isLoading ? (
             <span className="btn-loading">
               <span className="spinner" aria-hidden="true" />
-              Sending...
+              {isHindi ? "भेज रहे..." : "Sending..."}
             </span>
+          ) : isHindi ? (
+            "भेजें"
           ) : (
             "Send"
           )}
