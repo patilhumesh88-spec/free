@@ -11,6 +11,39 @@ const JD_STORAGE_KEY = "humesh_job_description";
 const THEME_STORAGE_KEY = "humesh_theme";
 const LANG_STORAGE_KEY = "humesh_language";
 const AUTO_SPEAK_KEY = "humesh_auto_speak";
+const SEASON_FX_KEY = "humesh_season_fx";
+const SEASON_OVERRIDE_KEY = "humesh_season_override";
+
+// Pick the default seasonal effect based on the current calendar month (1–12)
+function getSeasonFromMonth(month = new Date().getMonth() + 1) {
+  if (month === 12 || month <= 2) return "snow"; // Dec–Feb: Winter snowfall
+  if (month <= 5) return "blossom"; // Mar–May: Spring cherry blossoms
+  if (month <= 8) return "rain"; // Jun–Aug: Monsoon rain
+  return "autumn"; // Sep–Nov: Autumn leaves
+}
+
+// Precompute deterministic particle layouts once so streaming never resets animations
+const SEASON_PARTICLES = Array.from({ length: 36 }, (_, idx) => {
+  const seed = (idx + 1) * 97.31;
+  const frac = (n) => n - Math.floor(n);
+  return {
+    id: idx,
+    left: `${(frac(Math.sin(seed) * 43758.5453) * 100).toFixed(2)}%`,
+    delay: `${(-(frac(Math.sin(seed + 1.7) * 12345.6789) * 14)).toFixed(2)}s`,
+    duration: `${(frac(Math.sin(seed + 3.1) * 9876.5432)).toFixed(2)}`,
+    drift: `${((frac(Math.sin(seed + 5.3) * 54321.1234) - 0.5) * 90).toFixed(0)}px`,
+    scale: (0.65 + frac(Math.sin(seed + 7.9) * 24681.3579) * 0.75).toFixed(2),
+    variant: idx % 3, // Used for autumn leaf color variation
+  };
+});
+
+const SEASON_OPTIONS = [
+  { id: "auto", label: "Auto", labelHi: "ऑटो" },
+  { id: "snow", label: "❄ Snow", labelHi: "❄ बर्फ" },
+  { id: "blossom", label: "🌸 Blossom", labelHi: "🌸 फूल" },
+  { id: "rain", label: "🌧 Rain", labelHi: "🌧 बारिश" },
+  { id: "autumn", label: "🍂 Autumn", labelHi: "🍂 पतझड़" },
+];
 
 // Clean markdown/URLs/HTML before reading an answer aloud so TTS sounds natural
 function cleanTextForSpeech(text) {
@@ -414,6 +447,28 @@ function App() {
   const [isMatching, setIsMatching] = useState(false);
   const [isJdCompact, setIsJdCompact] = useState(false);
 
+  // Seasonal ambient animation state (auto-matches current month, toggleable on/off)
+  const [seasonFxEnabled, setSeasonFxEnabled] = useState(() => {
+    try {
+      return localStorage.getItem(SEASON_FX_KEY) !== "false";
+    } catch {
+      return true;
+    }
+  });
+  const [seasonOverride, setSeasonOverride] = useState(() => {
+    try {
+      const saved = localStorage.getItem(SEASON_OVERRIDE_KEY);
+      return ["auto", "snow", "blossom", "rain", "autumn"].includes(saved)
+        ? saved
+        : "auto";
+    } catch {
+      return "auto";
+    }
+  });
+
+  const activeSeason =
+    seasonOverride === "auto" ? getSeasonFromMonth() : seasonOverride;
+
   // Theme: "dark" (midnight blue night style) or "light" (warm cream)
   const [theme, setTheme] = useState(() => {
     try {
@@ -473,7 +528,7 @@ function App() {
     }
   }, [autoSpeak]);
 
-  // Apply the selected theme to <html> and persist it across refreshes
+  // Apply the selected theme + active season tint to <html> and persist them
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", theme);
     try {
@@ -482,6 +537,16 @@ function App() {
       // Ignore storage errors (e.g. private browsing restrictions)
     }
   }, [theme]);
+
+  useEffect(() => {
+    document.documentElement.setAttribute("data-season", activeSeason);
+    try {
+      localStorage.setItem(SEASON_FX_KEY, String(seasonFxEnabled));
+      localStorage.setItem(SEASON_OVERRIDE_KEY, seasonOverride);
+    } catch {
+      // Ignore storage errors
+    }
+  }, [activeSeason, seasonFxEnabled, seasonOverride]);
 
   // Clean up timers, speech recognition, and TTS when the component unmounts
   useEffect(() => {
@@ -799,8 +864,42 @@ function App() {
     return "verdict-weak";
   }
 
+  const visibleParticles =
+    activeSeason === "rain" ? SEASON_PARTICLES : SEASON_PARTICLES.slice(0, 26);
+
   return (
-    <div className="app">
+    <>
+      {/* Background seasonal animation layer (behind chat, ignores clicks) */}
+      {seasonFxEnabled && (
+        <div
+          className={`season-layer season-${activeSeason}`}
+          aria-hidden="true"
+        >
+          {visibleParticles.map((p) => {
+            const baseDur =
+              activeSeason === "rain"
+                ? 0.75 + Number(p.duration) * 0.5
+                : activeSeason === "snow"
+                  ? 9 + Number(p.duration) * 7
+                  : 10 + Number(p.duration) * 8;
+            return (
+              <span
+                key={p.id}
+                className={`season-particle variant-${p.variant}`}
+                style={{
+                  left: p.left,
+                  animationDelay: p.delay,
+                  animationDuration: `${baseDur.toFixed(2)}s`,
+                  "--drift": p.drift,
+                  "--scale": p.scale,
+                }}
+              />
+            );
+          })}
+        </div>
+      )}
+
+      <div className="app">
       {/* Top header */}
       <header className="header">
         <h1>_humesh7</h1>
@@ -891,6 +990,38 @@ function App() {
                 : isHindi
                   ? "🔇 ऑटो-स्पीक: बंद"
                   : "🔇 Auto-Speak: Off"}
+            </button>
+          </div>
+
+          <div className="tools-row">
+            <div className="tools-group tools-season-group">
+              <span className="tools-label">
+                {isHindi ? "मौसम:" : "Season:"}
+              </span>
+              {SEASON_OPTIONS.map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  className={`tool-pill ${seasonOverride === opt.id ? "active" : ""}`}
+                  onClick={() => setSeasonOverride(opt.id)}
+                >
+                  {isHindi ? opt.labelHi : opt.label}
+                </button>
+              ))}
+            </div>
+
+            <button
+              type="button"
+              className={`tool-pill ${seasonFxEnabled ? "active" : ""}`}
+              onClick={() => setSeasonFxEnabled((prev) => !prev)}
+            >
+              {seasonFxEnabled
+                ? isHindi
+                  ? "✨ एनीमेशन: चालू"
+                  : "✨ Animation: On"
+                : isHindi
+                  ? "✨ एनीमेशन: बंद"
+                  : "✨ Animation: Off"}
             </button>
           </div>
 
@@ -1200,6 +1331,7 @@ function App() {
         </button>
       </form>
     </div>
+    </>
   );
 }
 

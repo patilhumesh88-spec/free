@@ -109,12 +109,180 @@ body::before {
 
 /* Full-screen column layout: header, chat, input bar */
 .app {
+  position: relative;
+  z-index: 1;
   display: flex;
   flex-direction: column;
   height: 100vh;
   height: 100dvh; /* Better fit on mobile browsers with dynamic address bars */
   max-width: 820px;
   margin: 0 auto;
+}
+
+/* Subtle seasonal ambient glow tint on top of Night & Cream themes */
+[data-season="snow"] {
+  --glow-1: rgba(125, 211, 252, 0.2);
+  --glow-2: rgba(59, 130, 246, 0.14);
+}
+[data-season="blossom"] {
+  --glow-1: rgba(244, 114, 182, 0.2);
+  --glow-2: rgba(251, 207, 232, 0.16);
+}
+[data-season="rain"] {
+  --glow-1: rgba(56, 189, 248, 0.18);
+  --glow-2: rgba(100, 116, 139, 0.18);
+}
+[data-season="autumn"] {
+  --glow-1: rgba(249, 115, 22, 0.2);
+  --glow-2: rgba(234, 179, 8, 0.14);
+}
+
+/* Seasonal particle layer behind chat UI (ignores clicks) */
+.season-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.season-particle {
+  position: absolute;
+  top: -8vh;
+  will-change: transform, opacity;
+}
+
+/* 1. Winter Snowfall (Dec–Feb) */
+.season-snow .season-particle {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #ffffff, rgba(219, 234, 254, 0.8));
+  box-shadow: 0 0 8px rgba(255, 255, 255, 0.55);
+  opacity: 0.78;
+  animation: season-fall-sway linear infinite;
+}
+
+[data-theme="light"] .season-snow .season-particle {
+  background: radial-gradient(circle at 35% 35%, #ffffff, rgba(147, 197, 253, 0.9));
+  box-shadow: 0 0 6px rgba(59, 130, 246, 0.35);
+  opacity: 0.85;
+}
+
+/* 2. Spring Cherry Blossoms (Mar–May) */
+.season-blossom .season-particle {
+  width: 11px;
+  height: 8px;
+  border-radius: 75% 0 75% 50%;
+  background: linear-gradient(135deg, #fce7f3, #f472b6);
+  opacity: 0.78;
+  animation: season-flutter linear infinite;
+}
+
+.season-blossom .season-particle.variant-1 {
+  background: linear-gradient(135deg, #fdf2f8, #f9a8d4);
+}
+
+.season-blossom .season-particle.variant-2 {
+  background: linear-gradient(135deg, #fbcfe8, #ec4899);
+}
+
+/* 3. Monsoon Rain (Jun–Aug) */
+.season-rain .season-particle {
+  width: 1.5px;
+  height: 22px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, transparent, rgba(125, 211, 252, 0.75));
+  animation: season-rain-fall linear infinite;
+}
+
+[data-theme="light"] .season-rain .season-particle {
+  background: linear-gradient(180deg, transparent, rgba(30, 64, 175, 0.45));
+}
+
+/* 4. Autumn Leaves (Sep–Nov) */
+.season-autumn .season-particle {
+  width: 13px;
+  height: 10px;
+  border-radius: 0 75% 10% 75%;
+  background: linear-gradient(135deg, #fb923c, #ea580c);
+  opacity: 0.82;
+  animation: season-flutter linear infinite;
+}
+
+.season-autumn .season-particle.variant-1 {
+  background: linear-gradient(135deg, #fde047, #d97706);
+}
+
+.season-autumn .season-particle.variant-2 {
+  background: linear-gradient(135deg, #f87171, #b91c1c);
+}
+
+@keyframes season-fall-sway {
+  0% {
+    transform: translate3d(0, -10vh, 0) scale(var(--scale));
+    opacity: 0;
+  }
+  10% {
+    opacity: 0.8;
+  }
+  50% {
+    transform: translate3d(var(--drift), 50vh, 0) scale(var(--scale));
+  }
+  90% {
+    opacity: 0.75;
+  }
+  100% {
+    transform: translate3d(calc(var(--drift) * -0.5), 110vh, 0) scale(var(--scale));
+    opacity: 0;
+  }
+}
+
+@keyframes season-flutter {
+  0% {
+    transform: translate3d(0, -10vh, 0) rotate(0deg) scale(var(--scale));
+    opacity: 0;
+  }
+  12% {
+    opacity: 0.85;
+  }
+  40% {
+    transform: translate3d(var(--drift), 38vh, 0) rotate(140deg) scale(var(--scale));
+  }
+  70% {
+    transform: translate3d(calc(var(--drift) * -0.6), 72vh, 0) rotate(260deg) scale(var(--scale));
+  }
+  100% {
+    transform: translate3d(calc(var(--drift) * 0.4), 112vh, 0) rotate(400deg) scale(var(--scale));
+    opacity: 0;
+  }
+}
+
+@keyframes season-rain-fall {
+  0% {
+    transform: translate3d(0, -10vh, 0) rotate(12deg) scaleY(var(--scale));
+    opacity: 0;
+  }
+  10% {
+    opacity: 0.8;
+  }
+  90% {
+    opacity: 0.75;
+  }
+  100% {
+    transform: translate3d(-18px, 112vh, 0) rotate(12deg) scaleY(var(--scale));
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .season-layer {
+    display: none;
+  }
+}
+
+.tools-season-group {
+  flex-wrap: wrap;
 }
 
 /* Floating translucent rounded header */

@@ -155,7 +155,7 @@ Always run scripts using the root venv:
   - Reads backend URL from `VITE_API_URL` (falls back to `http://127.0.0.1:8000`; documented in `.env.example`) for Vercel deployment.
   - Polished `_humesh7` ChatGPT-style UI (`App.jsx`, `App.css`):
     - Floating rounded translucent glass bars (`backdrop-filter: blur(18px)`) over a subtle animated ambient glow, with Night (`#0f172a` midnight slate, `#2563eb` user bubbles) & Cream (`#f6f0e1` warm cream, `#243b53` user bubbles) toggle (`humesh_theme`).
-    - Collapsible **Tools** drawer: English / Hindi (`EN` / `हिंदी`, `humesh_language`), **Auto-Speak** toggle (`humesh_auto_speak`), and **Why Hire?**.
+    - Collapsible **Tools** drawer: English / Hindi (`EN` / `हिंदी`, `humesh_language`), **Auto-Speak** toggle (`humesh_auto_speak`), **Season** ambient animation (`Auto` by calendar month: Dec–Feb snowfall, Mar–May cherry blossoms, Jun–Aug rain, Sep–Nov autumn leaves, with manual preview pills + **Animation On/Off** toggle, `humesh_season_fx` / `humesh_season_override`), and **Why Hire?**.
     - Free browser voice support: Speech-to-Text mic button (`SpeechRecognition`, `en-IN`/`hi-IN`) inside `.input-bar`, and Text-to-Speech **Speak / Stop** button (`speechSynthesis`, strips URLs/markdown) beside **Copy** below each completed reply.
     - Scroll-responsive **Match JD** panel (`humesh_job_description`) with `Expand JD` / `Shrink JD` toggle and animated color-coded match percentage progress bar.
     - Live streaming, typing animation, spinners & 5s Render cold-start hint, Enter to send (`Shift+Enter` for newline, IME-safe), mobile responsive (`100dvh`, `16px` mobile input), dependency-free structured markdown renderer (`renderMarkdown`: headings, bold/italic, rules, nested lists, tables, code blocks, unwraps `<https://...>`, converts `<br>` to `\n`, clickable links & `mailto:` emails), auto-scroll, `localStorage` history (`humesh_chat_history`, wrapped in `try/catch`), and **Clear Chat** button.
@@ -214,8 +214,10 @@ Always run scripts using the root venv:
 ---
 
 ## 5. Git Status & History Notes
-- **Latest milestone (2026-12-27):** Added dependency-free structured markdown renderer (`renderMarkdown` + `renderInlineMarkdown` in `App.jsx`/`App.css`) so headings, bold/italic, rules, nested lists, tables, code blocks, and links render cleanly with zero raw `*`, `#`, or `---`.
+- **Latest milestone (2026-12-27):** Added seasonal ambient animations (`snow` Dec–Feb, `blossom` Mar–May, `rain` Jun–Aug, `autumn` Sep–Nov) with **Auto / manual season picker** and **Animation On/Off** toggle inside **Tools** (`humesh_season_fx` / `humesh_season_override`), plus fixed recursive markdown regex hang (`fa58dab`).
 - **Commit history (previous commits, newest first):**
+  - `fa58dab` fix(phase5): prevent infinite loop in recursive markdown regex
+  - `95a487f` feat(phase5): render structured markdown cleanly in assistant replies
   - `6cdcd02` chore(phase5): remove Interview Questions and Export PDF from Tools drawer
   - `e755593` feat(phase5): add Tools drawer with EN/HI, voice STT/TTS, interview Qs, why-hire, and PDF export
   - `93d22f0` feat(phase5): fix JD collapse, add scroll-responsive height and match progress bar
