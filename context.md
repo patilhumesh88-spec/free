@@ -164,11 +164,13 @@ Always run scripts using the root venv:
   - `.gitignore` updated with `node_modules/` and `dist/`.
 - **Verified:** `npm run build` passed (`✓ built in 519ms`); offline `TestClient` verified CORS + `history` narrowing; live tests against Groq verified streaming (`613` chunks for `"Tell me about this candidate."`) and 2-turn memory (`"Tell me about his projects."` → `"Which one was the hardest?"` correctly resolved `"one"` to the projects and honestly declined to fabricate which was hardest).
 
-### Latest Session Checkpoint (2026-12-27 — Phase 5 Guardrails, Conciseness & Chatbot Project Upgrade)
-- **Local edits (ready to test/commit/push to redeploy Render + Vercel):**
+### Latest Session Checkpoint (2026-12-27 / 2026-12-28 — Phase 5 Guardrails, Conciseness & Chatbot Project Live)
+- **Committed & pushed (`d57f674`, triggers Render + Vercel redeploy):**
   - [UM.py](Phase%205/UM.py): Switched `Experience`/`Achievements`/`certifications` to third person, added Project #4 (**AI Portfolio Chatbot (this app)** with real GitHub & Vercel links, strictly factual features), and updated `system_prompt` to enforce: AI-assistant third-person identity, stay on topic (decline unrelated/code requests), no exaggeration (`"production-ready"`, PR reviews, unstated tests/notebooks), concise `<80` word replies (3–5 short lines, offer more detail), and salary reply pointing to Humesh's email.
   - [api.py](Phase%205/api.py): Reinforced `<80` word replies in Hindi mode (`POST /ask`) and anti-exaggeration rules in `match_prompt` (`POST /match`).
   - [App.jsx](Phase%205/frontend/src/App.jsx): Updated empty-state welcome line (EN/HI) to clearly state `"I'm an AI assistant that answers questions about Humesh..."`, tightened `Why Hire?` quick prompt to `<80` words, and hardened `INLINE_TOKEN_PATTERN` (`gi` flag, optional whitespace inside `(...)`, strips outer `*`/`**` inside link labels).
+- **Verified offline (0 Groq calls):** `py_compile` + import/prompt checks on `UM.py`/`api.py`, `npm run build` (`602ms`), and markdown link regex edge-case check via `node`.
+- **Optional next step:** Smoke-test the redeployed live app (off-topic prompt, salary, `"Tell me about yourself"`, projects); if `POST /ask` looks buffered on Render, consider adding `Cache-Control: no-cache` and `X-Accel-Buffering: no` headers plus a final `decoder.decode()` flush.
 - **Live URLs:**
   - **Frontend (Vercel, Root Dir `Phase 5/frontend`):** `https://free-frontend-jet.vercel.app` (`VITE_API_URL` = Render URL, type **Config**).
   - **Backend (Render, Root Dir `Phase 5`):** `https://free-lrs4.onrender.com` (`ALLOWED_ORIGINS` = `https://free-frontend-jet.vercel.app`, `GROQ_API_KEY`, `PYTHON_VERSION=3.11.11`, `MY_PHONE_NO` optional — left unset publicly shows "not provided").
@@ -223,7 +225,7 @@ Always run scripts using the root venv:
 - **Suggested next step:** Run a live smoke test of `EVA_V2.py <resume.pdf> --react` to observe `openai/gpt-oss-20b` executing `LEGIT` and `ATS` step by step, optionally update filename references in `catchup.md` and the line 767 comment in `EVA_V2.py`, then move into Phase 4.
 
 - **Open cleanup items from 2026-12-24 repo audit (not auto-modified):**
-  - `STREAMING.py`: at repo root (consider moving into `Phase 4/`), unused `pathlib`/`sleep` imports, no `if chunk.choices:` guard, no trailing `print()`.
+  - `Phase 4/STREAMING.py`: unused `pathlib`/`sleep` imports, no `if chunk.choices:` guard, no trailing `print()`.
   - `Phase 4/PROMPT_CHAINING.py`: unused `pathlib` import, `step2_Job_Des_extract()` still says "from the candidate resume", `step1_res_extract()` drops experience (`3 years` vs JD's `2+ years`), minor prompt typos, no `temperature=0`, no `if __name__ == "__main__":`.
   - `Phase 1/1.py`: dead commented-out block (lines 37–48).
   - `Phase 2/json_pydantic.py`: sample prompt contains an email/phone string already in git history.
