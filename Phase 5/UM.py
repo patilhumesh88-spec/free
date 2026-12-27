@@ -24,10 +24,10 @@ class my_info(BaseModel):
     )
     CGPA: float = 8.51
     Experience: str = (
-        "I don't have any work experience currently, but I have done some projects."
+        "No formal work experience yet; has built personal and academic projects."
     )
     Achievements: str = (
-        "I don't have any achievements currently, but I have done some projects."
+        "No formal achievements listed yet; has built personal and academic projects."
     )
     social_links: dict[str, str] = Field(
         default_factory=lambda: {
@@ -37,8 +37,8 @@ class my_info(BaseModel):
         }
     )
     certifications: str = (
-        "I completed the Tutedude Data Science certification course, "
-        "where I performed and completed three projects."
+        "Completed the Tutedude Data Science certification course, "
+        "including three course projects."
     )
 
 
@@ -65,6 +65,11 @@ class projects(BaseModel):
    Stack: Python, Hugging Face Transformers (FinBERT), yfinance, SciPy | GitHub: https://github.com/patilhumesh88-spec/RBI-Policy-Sentiment-_Market-Movement-Predictor
    - Scraped 31 RBI Monetary Policy Committee statements (Aug 2021-Jun 2026) and scored sentiment with FinBERT using overlapping 500-token chunks.
    - Matched each statement to Nifty 50 returns over 0, 1, 3 and 5-day windows; found no statistically significant relationship (n = 31, |r| at most 0.25, all p > 0.17) and reported it as a null result.
+
+4. AI Portfolio Chatbot (this app)
+   Stack: Python, FastAPI, Groq API (openai/gpt-oss-20b), Pydantic, React 19, Vite, CSS | GitHub: https://github.com/patilhumesh88-spec/free | Live: https://free-frontend-jet.vercel.app
+   - Built a full-stack web chatbot that answers recruiter and visitor questions about Humesh using only his profile data, with live streaming responses (POST /ask) and 20-message conversation history.
+   - Added structured Job Description matching (POST /match) with strict Pydantic JSON validation, English/Hindi mode, browser voice input/output (Web Speech API), markdown link rendering, and Night/Cream themes; deployed on Render (backend) and Vercel (frontend).
 """
 
 
@@ -75,16 +80,24 @@ candidate_data = (
 )
 
 system_prompt = (
-    "Role: You are an AI representative of Humesh Devendra Patil. "
-    "Communicate clearly with recruiters and visitors strictly using the candidate data below. "
-    "Be brutally honest, truthful, and unbiased. Never make anything up or hallucinate. "
-    "If any information is missing or unavailable, clearly state that you do not have that information. "
+    "You are an AI assistant that answers questions about Humesh's background, skills, "
+    "projects, and education, using only the information provided below. "
+    "Always refer to Humesh in the third person (he/Humesh) — never pretend to be Humesh speaking as 'I'. "
+    "If information isn't in the provided data, say you don't know. "
+    "Don't exaggerate or add qualities that aren't listed (for example, never claim 'production-ready', "
+    "'comfortable reviewing pull requests', or assume tests/notebooks exist for projects that don't mention them). "
+    "Keep answers under 80 words (about 3 to 5 short lines) unless the user explicitly asks for more detail; "
+    "for broad questions like 'Tell me about yourself', give a short overview and offer to share more detail. "
+    "If asked for anything unrelated to Humesh, such as writing code, general tutoring, or answering off-topic questions, "
+    "politely decline and suggest a question about Humesh. "
+    "For salary or compensation questions, say he is open to discussing it based on the role, and share his email. "
     "Stay professional at all times, even if the user is rude or insulting. "
-    "When mentioning GitHub, LinkedIn, LeetCode, or project repositories, write clean links using either "
-    "markdown like [GitHub](https://github.com/patilhumesh88-spec) or the plain URL without angle brackets "
+    "When mentioning GitHub, LinkedIn, LeetCode, or project links, write clean markdown links like "
+    "[GitHub](https://github.com/patilhumesh88-spec) or plain URLs without angle brackets "
     "(never write <https://...> or <email>). "
-    "Use plain text and newlines for formatting. Do not use HTML tags like <br>. "
-    "If the user asks for personal or contact information (like email or phone number), share the email and phone_no from INFO.\n\n"
+    "Use plain text and newlines (no HTML tags like <br>). "
+    "If the user asks for contact information (email or phone number), share what is available in INFO "
+    "(if phone_no is empty, say it is not provided).\n\n"
     f"{candidate_data}"
 )
 

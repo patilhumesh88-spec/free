@@ -76,7 +76,7 @@ function cleanTextForSpeech(text) {
 
 // Pattern string (instantiated fresh per call so recursion never shares lastIndex)
 const INLINE_TOKEN_PATTERN =
-  "\\[([^\\]]+)\\]\\((https?:\\/\\/[^\\s)]+|mailto:[^\\s)]+|tel:[^\\s)]+)\\)|(https?:\\/\\/[^\\s<>]+)|([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,})|`([^`]+)`|\\*\\*\\*([^*\\n]+)\\*\\*\\*|\\*\\*([^*\\n]+)\\*\\*|\\*([^*\\n]+)\\*";
+  "\\[([^\\]]+)\\]\\(\\s*((?:https?:\\/\\/|mailto:|tel:)[^\\s)]+)\\s*\\)|(https?:\\/\\/[^\\s<>]+)|([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,})|`([^`]+)`|\\*\\*\\*([^*\\n]+)\\*\\*\\*|\\*\\*([^*\\n]+)\\*\\*|\\*([^*\\n]+)\\*";
 
 // Clean <br> tags and unwrap angle-bracket links like <https://...> or <email@...>
 function normalizeMessageText(text) {
@@ -89,7 +89,7 @@ function normalizeMessageText(text) {
 
 // Render inline markdown + clickable links/emails safely as React elements
 function renderInlineMarkdown(text, keyPrefix = "in") {
-  const regex = new RegExp(INLINE_TOKEN_PATTERN, "g");
+  const regex = new RegExp(INLINE_TOKEN_PATTERN, "gi");
   const parts = [];
   let lastIndex = 0;
   let match;
@@ -113,7 +113,12 @@ function renderInlineMarkdown(text, keyPrefix = "in") {
     const key = `${keyPrefix}-${match.index}`;
 
     if (mdLabel && mdUrl) {
-      const isWeb = mdUrl.startsWith("http://") || mdUrl.startsWith("https://");
+      const lowerUrl = mdUrl.toLowerCase();
+      const isWeb =
+        lowerUrl.startsWith("http://") || lowerUrl.startsWith("https://");
+      const cleanLabel = mdLabel
+        .replace(/^\*\*([\s\S]+)\*\*$/, "$1")
+        .replace(/^\*([\s\S]+)\*$/, "$1");
       parts.push(
         <a
           key={key}
@@ -121,7 +126,7 @@ function renderInlineMarkdown(text, keyPrefix = "in") {
           target={isWeb ? "_blank" : undefined}
           rel={isWeb ? "noopener noreferrer" : undefined}
         >
-          {mdLabel}
+          {cleanLabel}
         </a>
       );
     } else if (rawUrl) {
@@ -804,11 +809,11 @@ function App() {
     const hasJd = Boolean(jobDescription.trim());
     const prompt = isHindi
       ? hasJd
-        ? "हमें इस उम्मीदवार को दिए गए Job Description के लिए क्यों हायर करना चाहिए? केवल दी गई जानकारी के आधार पर ईमानदार कारण, मजबूती और कमियां बताओ।"
-        : "हमें इस उम्मीदवार को क्यों हायर करना चाहिए? केवल दी गई जानकारी के आधार पर ईमानदार कारण, मुख्य प्रोजेक्ट्स और सुधार के क्षेत्र बताओ।"
+        ? "हमें इस उम्मीदवार को दिए गए Job Description के लिए क्यों हायर करना चाहिए? केवल दी गई जानकारी के आधार पर 3 से 5 छोटे वाक्यों में ईमानदार कारण, मजबूती और कमियां बताओ।"
+        : "हमें इस उम्मीदवार को क्यों हायर करना चाहिए? केवल दी गई जानकारी के आधार पर 3 से 5 छोटे वाक्यों में ईमानदार कारण, मुख्य प्रोजेक्ट्स और कमियां बताओ।"
       : hasJd
-        ? "Why should we hire this candidate for the attached Job Description? Give an honest, structured pitch using only the provided profile data, including key strengths and any gaps."
-        : "Why should we hire this candidate? Give an honest, structured pitch highlighting verified strengths, projects, and any honest limitations using only the provided data.";
+        ? "Why should we hire Humesh for the attached Job Description? Keep it under 80 words using only the provided data, highlighting key strengths and any gaps."
+        : "Why should we hire Humesh? Keep it under 80 words using only the provided data, highlighting verified strengths, projects, and any honest gaps.";
     sendQuestion(prompt);
   }
 
@@ -1237,8 +1242,8 @@ function App() {
         {messages.length === 0 && !isSnapping && (
           <p className="empty-state">
             {isHindi
-              ? "Humesh की स्किल्स, शिक्षा या प्रोजेक्ट्स के बारे में कुछ भी पूछें।"
-              : "Ask anything about Humesh's skills, education, or projects."}
+              ? "मैं एक AI असिस्टेंट हूँ जो Humesh के बैकग्राउंड, स्किल्स, प्रोजेक्ट्स और शिक्षा से जुड़े सवालों के जवाब देता है।"
+              : "I'm an AI assistant that answers questions about Humesh's background, skills, projects, and education."}
           </p>
         )}
 
