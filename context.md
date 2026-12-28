@@ -43,7 +43,7 @@ ai-engineering/
 │   ├── .gitkeep                  # Placeholder for Phase 4 work
 │   ├── PROMPT_CHAINING.py        # Basic 3-step prompt chaining demo (resume -> JD -> match)
 │   └── STREAMING.py              # Groq streaming completion demo (moved from root)
-└── Phase 5/
+├── Phase 5/
     ├── api.py                    # FastAPI backend (POST /ask streaming, POST /match JD JSON, EN/HI, CORS)
     ├── requirements.txt          # Pinned 5 backend deps for Render deploy only (local dev uses root uv .venv)
     ├── UM.py                     # Candidate profile models, Groq client, real links, and single system_prompt
@@ -56,6 +56,8 @@ ai-engineering/
             ├── App.css
             ├── App.jsx
             └── main.jsx
+└── Phase 6/
+    └── RAG_intro.py              # Beginner RAG intro (dict knowledge base + keyword retrieve_info + Groq)
 ```
 
 ---
@@ -164,7 +166,20 @@ Always run scripts using the root venv:
   - `.gitignore` updated with `node_modules/` and `dist/`.
 - **Verified:** `npm run build` passed (`✓ built in 519ms`); offline `TestClient` verified CORS + `history` narrowing; live tests against Groq verified streaming (`613` chunks for `"Tell me about this candidate."`) and 2-turn memory (`"Tell me about his projects."` → `"Which one was the hardest?"` correctly resolved `"one"` to the projects and honestly declined to fabricate which was hardest).
 
-### Latest Session Checkpoint (2026-12-27 / 2026-12-28 — Phase 5 Guardrails, Conciseness & Chatbot Project Live)
+### Phase 6 — RAG Intro (`Phase 6/RAG_intro.py`)
+- Beginner-friendly minimal RAG starter using an in-memory `knowledge_base` dict, keyword-based `retrieve_info(QUE)`, and `ask_llm(question: str)` injecting retrieved context into the system prompt with `openai/gpt-oss-20b`.
+- **Fixes completed this session:** Fixed `messges=messsages` typo, added `str` / `ChatCompletionMessageParam` typing (resolving Pylance `reportCallIssue` & `reportAssignmentType`), removed unused `pathlib` import, added `return response.choices[0].message.content`, and separated `system` and `user` into two distinct dicts in `messages` (previously duplicate keys inside one dict caused `system` to overwrite `user`).
+- **Known bugs to fix next (left untouched in user's file):**
+  - Line 19: `knowledge_base["dressing_style"]` raises `KeyError` (dict key on line 13 is `"dressing style"` with a space).
+  - Line 26: `retrieve_info(QUE)` reads global `QUE` instead of the `question` parameter.
+  - Line 27: missing space before `{context}` and minor typo (`knowldge`).
+
+### Latest Session Checkpoint (2026-12-28 — Phase 6 RAG Intro Started)
+- **Added & committed:** [RAG_intro.py](Phase%206/RAG_intro.py) — first Phase 6 script with dictionary knowledge base, keyword retrieval, and properly typed Groq `ChatCompletionMessageParam` messages.
+- **Note:** Only `Phase 6/RAG_intro.py` and `context.md` staged; untracked local resume PDFs in `Phase 3/` remain excluded.
+- **Next step:** Fix the 3 minor items listed above in `Phase 6/RAG_intro.py`, test with matching and non-matching queries, and continue building out Phase 6 (embeddings / chunking / vector search).
+
+- **Previous milestone (2026-12-27 / 2026-12-28 — Phase 5 Guardrails, Conciseness & Chatbot Project Live):**
 - **Committed & pushed (`d57f674`, triggers Render + Vercel redeploy):**
   - [UM.py](Phase%205/UM.py): Switched `Experience`/`Achievements`/`certifications` to third person, added Project #4 (**AI Portfolio Chatbot (this app)** with real GitHub & Vercel links, strictly factual features), and updated `system_prompt` to enforce: AI-assistant third-person identity, stay on topic (decline unrelated/code requests), no exaggeration (`"production-ready"`, PR reviews, unstated tests/notebooks), concise `<80` word replies (3–5 short lines, offer more detail), and salary reply pointing to Humesh's email.
   - [api.py](Phase%205/api.py): Reinforced `<80` word replies in Hindi mode (`POST /ask`) and anti-exaggeration rules in `match_prompt` (`POST /match`).
@@ -235,8 +250,11 @@ Always run scripts using the root venv:
 ---
 
 ## 5. Git Status & History Notes
-- **Latest milestone (2026-12-27):** Added Thanos Snap dust-wipe animation on **Clear Chat** (`thanos-dissolve` + 20 ash specks per bubble, respects `prefers-reduced-motion`), stopped local dev servers (live on Vercel + Render).
+- **Latest milestone (2026-12-28):** Started **Phase 6** with `Phase 6/RAG_intro.py` (minimal dict-based RAG + typed Groq chat completion).
 - **Commit history (previous commits, newest first):**
+  - `611c20e` docs: record pushed Phase 5 guardrails checkpoint in context.md
+  - `d57f674` feat(phase5): add prompt guardrails, concise replies, chatbot project, and AI welcome line
+  - `10ca264` docs: finalize Phase 5 deployment and session checkpoint in context.md and AGENTS.md
   - `48fcf70` feat(phase5): add Thanos Snap dust-wipe animation on Clear Chat
   - `3ccb49c` feat(phase5): add month-based seasonal animations with on/off toggle
   - `fa58dab` fix(phase5): prevent infinite loop in recursive markdown regex
