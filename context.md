@@ -174,9 +174,9 @@ Always run scripts using the root venv:
   - Line 26: `retrieve_info(QUE)` reads global `QUE` instead of the `question` parameter.
   - Line 27: missing space before `{context}` and minor typo (`knowldge`).
 
-### Latest Session Checkpoint (2026-12-28 — Phase 6 RAG Intro Started)
-- **Added & committed:** [RAG_intro.py](Phase%206/RAG_intro.py) — first Phase 6 script with dictionary knowledge base, keyword retrieval, and properly typed Groq `ChatCompletionMessageParam` messages.
-- **Note:** Only `Phase 6/RAG_intro.py` and `context.md` staged; untracked local resume PDFs in `Phase 3/` remain excluded.
+### Latest Session Checkpoint (2026-12-29 — Session Ended, Phase 6 RAG Intro Pushed)
+- **Committed & pushed (`b786eb3`):** [RAG_intro.py](Phase%206/RAG_intro.py) — first Phase 6 script with dictionary knowledge base, keyword retrieval, and properly typed Groq `ChatCompletionMessageParam` messages.
+- **Note:** Only `Phase 6/RAG_intro.py` and `context.md` were committed; untracked local resume PDFs in `Phase 3/` remain excluded. Also watch for unsaved/dirty VS Code tabs overwriting edits made to disk.
 - **Next step:** Fix the 3 minor items listed above in `Phase 6/RAG_intro.py`, test with matching and non-matching queries, and continue building out Phase 6 (embeddings / chunking / vector search).
 
 - **Previous milestone (2026-12-27 / 2026-12-28 — Phase 5 Guardrails, Conciseness & Chatbot Project Live):**
@@ -250,8 +250,9 @@ Always run scripts using the root venv:
 ---
 
 ## 5. Git Status & History Notes
-- **Latest milestone (2026-12-28):** Started **Phase 6** with `Phase 6/RAG_intro.py` (minimal dict-based RAG + typed Groq chat completion).
+- **Latest milestone (2026-12-28 / 2026-12-29):** Started **Phase 6** with `Phase 6/RAG_intro.py` (minimal dict-based RAG + typed Groq chat completion), pushed in `b786eb3`.
 - **Commit history (previous commits, newest first):**
+  - `b786eb3` feat(phase6): add RAG_intro.py and update context.md
   - `611c20e` docs: record pushed Phase 5 guardrails checkpoint in context.md
   - `d57f674` feat(phase5): add prompt guardrails, concise replies, chatbot project, and AI welcome line
   - `10ca264` docs: finalize Phase 5 deployment and session checkpoint in context.md and AGENTS.md
