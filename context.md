@@ -57,6 +57,7 @@ ai-engineering/
             ├── App.jsx
             └── main.jsx
 └── Phase 6/
+    ├── embeddings.py             # Beginner embeddings & cosine similarity demo (all-MiniLM-L6-v2 + NumPy)
     └── RAG_intro.py              # Beginner RAG intro (dict knowledge base + keyword retrieve_info + Groq)
 ```
 
@@ -74,6 +75,8 @@ Managed via `uv add` in root `pyproject.toml`:
 | `beautifulsoup4` | `4.15.0` | HTML text extraction (strips `script`/`style`/`noscript`) |
 | `fastapi` | `0.168.5` | Minimal backend API + `StreamingResponse` (`Phase 5/api.py`) |
 | `uvicorn` | `0.58.0` | ASGI server to run `Phase 5/api.py` locally |
+| `numpy` | `2.4.6` | Vector dot product & norm for `cosine_similarity` (`Phase 6/embeddings.py`) |
+| `sentence-transformers` | `6.3.0` | Local text embeddings with `all-MiniLM-L6-v2` (`Phase 6/embeddings.py`) |
 
 Always run scripts using the root venv:
 ```powershell
@@ -166,7 +169,8 @@ Always run scripts using the root venv:
   - `.gitignore` updated with `node_modules/` and `dist/`.
 - **Verified:** `npm run build` passed (`✓ built in 519ms`); offline `TestClient` verified CORS + `history` narrowing; live tests against Groq verified streaming (`613` chunks for `"Tell me about this candidate."`) and 2-turn memory (`"Tell me about his projects."` → `"Which one was the hardest?"` correctly resolved `"one"` to the projects and honestly declined to fabricate which was hardest).
 
-### Phase 6 — RAG Intro (`Phase 6/RAG_intro.py`)
+### Phase 6 — RAG Intro & Embeddings (`Phase 6/RAG_intro.py`, `Phase 6/embeddings.py`)
+#### `RAG_intro.py`
 - Beginner-friendly minimal RAG starter using an in-memory `knowledge_base` dict, keyword-based `retrieve_info(QUE)`, and `ask_llm(question: str)` injecting retrieved context into the system prompt with `openai/gpt-oss-20b`.
 - **Fixes completed this session:** Fixed `messges=messsages` typo, added `str` / `ChatCompletionMessageParam` typing (resolving Pylance `reportCallIssue` & `reportAssignmentType`), removed unused `pathlib` import, added `return response.choices[0].message.content`, and separated `system` and `user` into two distinct dicts in `messages` (previously duplicate keys inside one dict caused `system` to overwrite `user`).
 - **Known bugs to fix next (left untouched in user's file):**
@@ -174,10 +178,19 @@ Always run scripts using the root venv:
   - Line 26: `retrieve_info(QUE)` reads global `QUE` instead of the `question` parameter.
   - Line 27: missing space before `{context}` and minor typo (`knowldge`).
 
-### Latest Session Checkpoint (2026-12-29 — Session Ended, Phase 6 RAG Intro Pushed)
-- **Committed & pushed (`b786eb3`):** [RAG_intro.py](Phase%206/RAG_intro.py) — first Phase 6 script with dictionary knowledge base, keyword retrieval, and properly typed Groq `ChatCompletionMessageParam` messages.
+#### `embeddings.py`
+- Beginner-friendly local embeddings demo using `SentenceTransformer("all-MiniLM-L6-v2")` and a manual NumPy `cosine_similarity(a, b)` helper comparing two sample sentences (`"I am a good boy"` vs `"they say i am not a bad boy"`).
+- **Cleanup note (left untouched):** Lines 1–4 import `os`, `Path`, `load_dotenv`, and `Groq` without using them yet; missing trailing newline at EOF.
+- **Verified:** `py_compile` passed; `numpy==2.4.6` and `sentence-transformers==6.3.0` added to root `pyproject.toml` / `uv.lock`.
+
+### Latest Session Checkpoint (2026-12-29 — Phase 6 Embeddings Pushed)
+- **Committed & pushed:** [embeddings.py](Phase%206/embeddings.py), [pyproject.toml](pyproject.toml), [uv.lock](uv.lock), and [context.md](context.md).
+- **Safety note:** The 3 local personal resume PDFs in `Phase 3/` had been staged — they were unstaged and excluded from the commit. A 1-line whitespace edit in `Phase 6/RAG_intro.py` was also left unstaged.
+- **Next step:** Optionally remove the 4 unused imports in `Phase 6/embeddings.py`, fix the 3 minor items in `Phase 6/RAG_intro.py`, and combine embeddings + cosine similarity with the knowledge base for semantic RAG retrieval.
+
+- **Previous milestone (2026-12-29 — Session Ended, Phase 6 RAG Intro Pushed):**
+- **Committed & pushed (`b786eb3`, checkpoint `727a7df`):** [RAG_intro.py](Phase%206/RAG_intro.py) — first Phase 6 script with dictionary knowledge base, keyword retrieval, and properly typed Groq `ChatCompletionMessageParam` messages.
 - **Note:** Only `Phase 6/RAG_intro.py` and `context.md` were committed; untracked local resume PDFs in `Phase 3/` remain excluded. Also watch for unsaved/dirty VS Code tabs overwriting edits made to disk.
-- **Next step:** Fix the 3 minor items listed above in `Phase 6/RAG_intro.py`, test with matching and non-matching queries, and continue building out Phase 6 (embeddings / chunking / vector search).
 
 - **Previous milestone (2026-12-27 / 2026-12-28 — Phase 5 Guardrails, Conciseness & Chatbot Project Live):**
 - **Committed & pushed (`d57f674`, triggers Render + Vercel redeploy):**
@@ -250,8 +263,9 @@ Always run scripts using the root venv:
 ---
 
 ## 5. Git Status & History Notes
-- **Latest milestone (2026-12-28 / 2026-12-29):** Started **Phase 6** with `Phase 6/RAG_intro.py` (minimal dict-based RAG + typed Groq chat completion), pushed in `b786eb3`.
+- **Latest milestone (2026-12-29):** Added `Phase 6/embeddings.py` (`SentenceTransformer("all-MiniLM-L6-v2")` + NumPy `cosine_similarity`) along with `numpy` and `sentence-transformers` in `pyproject.toml`/`uv.lock`.
 - **Commit history (previous commits, newest first):**
+  - `727a7df` docs: record end-of-session Phase 6 checkpoint (b786eb3)
   - `b786eb3` feat(phase6): add RAG_intro.py and update context.md
   - `611c20e` docs: record pushed Phase 5 guardrails checkpoint in context.md
   - `d57f674` feat(phase5): add prompt guardrails, concise replies, chatbot project, and AI welcome line
