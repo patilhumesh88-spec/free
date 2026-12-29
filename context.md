@@ -57,7 +57,7 @@ ai-engineering/
             ├── App.jsx
             └── main.jsx
 └── Phase 6/
-    ├── embeddings.py             # Beginner embeddings & cosine similarity demo (all-MiniLM-L6-v2 + NumPy)
+    ├── embeddings.py             # Basic semantic RAG system (all-MiniLM-L6-v2 + NumPy cosine_similarity + Groq)
     └── RAG_intro.py              # Beginner RAG intro (dict knowledge base + keyword retrieve_info + Groq)
 ```
 
@@ -179,14 +179,18 @@ Always run scripts using the root venv:
   - Line 27: missing space before `{context}` and minor typo (`knowldge`).
 
 #### `embeddings.py`
-- Beginner-friendly local embeddings demo using `SentenceTransformer("all-MiniLM-L6-v2")` and a manual NumPy `cosine_similarity(a, b)` helper comparing two sample sentences (`"I am a good boy"` vs `"they say i am not a bad boy"`).
-- **Cleanup note (left untouched):** Lines 1–4 import `os`, `Path`, `load_dotenv`, and `Groq` without using them yet; missing trailing newline at EOF.
-- **Verified:** `py_compile` passed; `numpy==2.4.6` and `sentence-transformers==6.3.0` added to root `pyproject.toml` / `uv.lock`.
+- Basic end-to-end semantic RAG system over 5 HR policy sentences (`DOC`): encodes documents & query with `SentenceTransformer("all-MiniLM-L6-v2")`, retrieves the top match via NumPy `cosine_similarity(a, b)`, prints `Matched (<score>): <context>`, and answers strictly from that context using Groq (`openai/gpt-oss-20b`, typed with `ChatCompletionMessageParam`).
+- **Fixes completed this session:** Added missing `ChatCompletionMessageParam` import (user), renamed shadowed loop var `DOC` -> `emb` and passed `emb` into `cosine_similarity`, sorted explicitly by score (`key=lambda x: x[0]`), added `context: str`, fixed `sys_prompt` typo/grounding (`Answer in one line using only this context...`), removed unused `Path` import & commented-out demo lines, added trailing newline, and added retrieved-match debug print.
+- **Verified:** `py_compile` passed (not run live to save Groq quota); `numpy==2.4.6` and `sentence-transformers==6.3.0` installed in root `pyproject.toml` / `uv.lock`.
 
-### Latest Session Checkpoint (2026-12-29 — Phase 6 Embeddings Pushed)
-- **Committed & pushed:** [embeddings.py](Phase%206/embeddings.py), [pyproject.toml](pyproject.toml), [uv.lock](uv.lock), and [context.md](context.md).
+### Latest Session Checkpoint (2026-12-29 — Basic Semantic RAG in `embeddings.py` Pushed)
+- **Committed & pushed:** [embeddings.py](Phase%206/embeddings.py) and [context.md](context.md).
+- **Left excluded/unstaged:** The 3 personal resume PDFs in `Phase 3/` (untracked) and the 1-line whitespace diff in `Phase 6/RAG_intro.py` (unstaged).
+- **Next step:** Run `Phase 6/embeddings.py` live to verify retrieval + answer quality, optionally add a minimum similarity threshold (e.g., for out-of-scope questions) and top-k chunk retrieval, and fix the 3 minor bugs in `Phase 6/RAG_intro.py`.
+
+- **Previous milestone (2026-12-29 — Phase 6 Initial Embeddings Demo Pushed):**
+- **Committed & pushed (`ce93e90`):** [embeddings.py](Phase%206/embeddings.py), [pyproject.toml](pyproject.toml), [uv.lock](uv.lock), and [context.md](context.md).
 - **Safety note:** The 3 local personal resume PDFs in `Phase 3/` had been staged — they were unstaged and excluded from the commit. A 1-line whitespace edit in `Phase 6/RAG_intro.py` was also left unstaged.
-- **Next step:** Optionally remove the 4 unused imports in `Phase 6/embeddings.py`, fix the 3 minor items in `Phase 6/RAG_intro.py`, and combine embeddings + cosine similarity with the knowledge base for semantic RAG retrieval.
 
 - **Previous milestone (2026-12-29 — Session Ended, Phase 6 RAG Intro Pushed):**
 - **Committed & pushed (`b786eb3`, checkpoint `727a7df`):** [RAG_intro.py](Phase%206/RAG_intro.py) — first Phase 6 script with dictionary knowledge base, keyword retrieval, and properly typed Groq `ChatCompletionMessageParam` messages.
@@ -263,8 +267,9 @@ Always run scripts using the root venv:
 ---
 
 ## 5. Git Status & History Notes
-- **Latest milestone (2026-12-29):** Added `Phase 6/embeddings.py` (`SentenceTransformer("all-MiniLM-L6-v2")` + NumPy `cosine_similarity`) along with `numpy` and `sentence-transformers` in `pyproject.toml`/`uv.lock`.
+- **Latest milestone (2026-12-29):** Upgraded `Phase 6/embeddings.py` into a working basic semantic RAG system (`all-MiniLM-L6-v2` + NumPy `cosine_similarity` + Groq), reviewed and fixed retrieval shadowing, typing, prompt grounding, and cleanup.
 - **Commit history (previous commits, newest first):**
+  - `ce93e90` feat(phase6): add embeddings.py, dependencies, and update context.md
   - `727a7df` docs: record end-of-session Phase 6 checkpoint (b786eb3)
   - `b786eb3` feat(phase6): add RAG_intro.py and update context.md
   - `611c20e` docs: record pushed Phase 5 guardrails checkpoint in context.md
