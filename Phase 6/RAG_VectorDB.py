@@ -1,0 +1,251 @@
+# ============================================================
+# PART 1 — IMPORTS AND ENVIRONMENT
+# ============================================================
+
+import os
+import time
+from pathlib import Path
+
+from dotenv import load_dotenv
+import weaviate
+from weaviate.classes.init import Auth
+from weaviate.classes.config import Configure, VectorDistances, Property, DataType
+from weaviate.classes.data import DataObject
+from weaviate.classes.query import MetadataQuery
+from sentence_transformers import SentenceTransformer
+from groq import Groq
+from groq.types.chat import ChatCompletionMessageParam
+
+
+# Load variables from .env (finds root .env automatically)
+load_dotenv()
+
+WEAVIATE_URL = os.getenv("REST_Endpoint")
+WEAVIATE_API_KEY = os.getenv("cluster_api_key")
+GROQ_API_KEY = os.getenv("GROQ_API_KEY")
+
+if not WEAVIATE_URL or not WEAVIATE_API_KEY:
+    raise ValueError("REST_Endpoint or cluster_api_key missing in .env")
+if not GROQ_API_KEY:
+    raise ValueError("GROQ_API_KEY missing in .env")
+
+
+# ============================================================
+# PART 2 — CONNECT TO WEAVIATE CLOUD
+# ============================================================
+
+client = weaviate.connect_to_weaviate_cloud(
+    cluster_url=WEAVIATE_URL,
+    auth_credentials=Auth.api_key(WEAVIATE_API_KEY),
+)
+
+print("Connected to Weaviate Cloud!")
+
+
+# Wrap the rest in try/finally so the connection always closes cleanly
+try:
+    # ============================================================
+    # PART 3 — CREATE WEAVIATE COLLECTION
+    # ============================================================
+
+    # Weaviate collection names start with a capital letter by convention
+    COLLECTION_NAME = "Knowledge"
+
+    # Delete collection if it already exists (fresh start for learning)
+    if client.collections.exists(COLLECTION_NAME):
+        print(f"Deleting existing collection: {COLLECTION_NAME}")
+        client.collections.delete(COLLECTION_NAME)
+
+    # Create collection (self_provided = we bring our own embeddings;
+    # Weaviate automatically detects the vector size of 384 on first insert.
+    # Weaviate Cloud free tier requires hfresh instead of hnsw.)
+    collection = client.collections.create(
+        name=COLLECTION_NAME,
+        vector_config=Configure.Vectors.self_provided(
+            vector_index_config=Configure.VectorIndex.hfresh(
+                distance_metric=VectorDistances.COSINE,
+            )
+        ),
+        properties=[
+            Property(name="text", data_type=DataType.TEXT),
+        ],
+    )
+
+    print(f"Created collection: {COLLECTION_NAME}")
+    print("Vectors: self_provided (size auto-detected on insert)")
+    print("Distance: COSINE")
+
+
+    # ============================================================
+    # PART 4 — LOAD OUR KNOWLEDGE
+    # ============================================================
+
+    # Use Path(__file__).parent so this works no matter which folder you run from
+    knowledge_path = Path(__file__).parent / "knowledge.txt"
+
+    with open(knowledge_path, "r", encoding="utf-8") as f:
+        documents = [
+            line.strip()
+            for line in f
+            if line.strip()
+        ]
+
+    print(f"Loaded {len(documents)} documents")
+
+
+    # ============================================================
+    # PART 5 — CREATE EMBEDDINGS
+    # ============================================================
+
+    print("Loading embedding model...")
+
+    model = SentenceTransformer("all-MiniLM-L6-v2")  # outputs 384 numbers per line
+
+    print("Embedding model ready!")
+
+    embeddings = model.encode(documents)
+
+    print(f"Generated {len(embeddings)} embeddings")
+    print(f"Embedding size: {len(embeddings[0])}")
+
+
+    # ============================================================
+    # PART 6 — CREATE WEAVIATE OBJECTS
+    # ============================================================
+
+    # In Qdrant these were PointStruct(id, vector, payload).
+    # In Weaviate they are DataObject(properties, vector).
+    # Weaviate generates a unique UUID for each object automatically.
+    objects = []
+
+    for i, embedding in enumerate(embeddings):
+        obj = DataObject(
+            properties={
+                "text": documents[i],
+            },
+            vector=embedding.tolist(),
+        )
+        objects.append(obj)
+
+
+    # ============================================================
+    # PART 7 — UPLOAD TO WEAVIATE
+    # ============================================================
+
+    insert_response = collection.data.insert_many(objects)
+    if insert_response.has_errors:
+        print(f"Upload errors: {insert_response.errors}")
+
+    print(f"Uploaded {len(objects)} documents to Weaviate!")
+
+    # Weaviate Cloud (hfresh) indexes vectors asynchronously in the background,
+    # so wait a moment until all uploaded vectors are searchable.
+    print("Waiting for Weaviate to finish indexing...")
+    for _ in range(15):
+        indexed = collection.query.near_vector(
+            near_vector=embeddings[0].tolist(),
+            limit=len(objects),
+        ).objects
+        if len(indexed) == len(objects):
+            break
+        time.sleep(1)
+
+
+    # ============================================================
+    # PART 8 — SEARCH WEAVIATE
+    # ============================================================
+
+    def search(query: str, top_k: int = 3):
+        # Convert the question into an embedding
+        query_vector = model.encode(query).tolist()
+
+        # Search Weaviate for similar vectors
+        results = collection.query.near_vector(
+            near_vector=query_vector,
+            limit=top_k,
+            return_properties=["text"],
+            return_metadata=MetadataQuery(distance=True),
+        ).objects
+
+        return results
+
+
+    # ============================================================
+    # PART 9 — TEST SEARCH
+    # ============================================================
+
+    query = "How many vacation days do I get?"
+
+    results = search(query, top_k=3)
+
+    print("\nSearch results:")
+
+    for result in results:
+        distance = result.metadata.distance
+        if distance is not None:
+            # Cosine similarity = 1 - cosine distance (higher score = better match)
+            score = 1 - distance
+            print(f"Score: {score:.3f} (Distance: {distance:.3f})")
+        print(result.properties["text"])
+        print()
+
+
+    # ============================================================
+    # PART 10 — CONNECT TO GROQ
+    # ============================================================
+
+    groq_client = Groq(api_key=GROQ_API_KEY)
+
+
+    # ============================================================
+    # PART 11 — ASK THE LLM
+    # ============================================================
+
+    def ask_llm(question: str, context: str):
+        prompt = f"""
+Answer the question using only the information provided below.
+
+Context:
+{context}
+
+Question:
+{question}
+
+If the answer is not present in the context, say:
+"I don't know based on the provided information."
+"""
+        messages: list[ChatCompletionMessageParam] = [
+            {"role": "user", "content": prompt},
+        ]
+
+        response = groq_client.chat.completions.create(
+            model="openai/gpt-oss-20b",  # repo default (or swap to "llama-3.3-70b-versatile")
+            messages=messages,
+        )
+
+        return response.choices[0].message.content
+
+
+    # ============================================================
+    # PART 12 — COMPLETE RAG PIPELINE
+    # ============================================================
+
+    question = "How many vacation days do I get?"
+
+    results = search(question, top_k=3)
+
+    # Extract text from the search results
+    context = "\n".join(
+        str(result.properties["text"])
+        for result in results
+    )
+
+    answer = ask_llm(question, context)
+
+    print("\nFinal Answer:")
+    print(answer)
+
+finally:
+    # Weaviate v4 holds an open gRPC connection, so always close it when done
+    client.close()
+    print("\nWeaviate connection closed.")

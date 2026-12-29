@@ -57,8 +57,11 @@ ai-engineering/
             ├── App.jsx
             └── main.jsx
 └── Phase 6/
+    ├── CHAN_DB.md                # Beginner Qdrant vs Weaviate comparison guide for RAG_VectorDB.py
     ├── embeddings.py             # Basic semantic RAG system (all-MiniLM-L6-v2 + NumPy cosine_similarity + Groq)
-    └── RAG_intro.py              # Beginner RAG intro (dict knowledge base + keyword retrieve_info + Groq)
+    ├── knowledge.txt             # Sample HR knowledge lines read by RAG_VectorDB.py
+    ├── RAG_intro.py              # Beginner RAG intro (dict knowledge base + keyword retrieve_info + Groq)
+    └── RAG_VectorDB.py           # 12-part Weaviate Cloud RAG pipeline (all-MiniLM-L6-v2 + hfresh + Groq)
 ```
 
 ---
@@ -76,7 +79,8 @@ Managed via `uv add` in root `pyproject.toml`:
 | `fastapi` | `0.168.5` | Minimal backend API + `StreamingResponse` (`Phase 5/api.py`) |
 | `uvicorn` | `0.58.0` | ASGI server to run `Phase 5/api.py` locally |
 | `numpy` | `2.4.6` | Vector dot product & norm for `cosine_similarity` (`Phase 6/embeddings.py`) |
-| `sentence-transformers` | `6.3.0` | Local text embeddings with `all-MiniLM-L6-v2` (`Phase 6/embeddings.py`) |
+| `sentence-transformers` | `6.3.0` | Local text embeddings with `all-MiniLM-L6-v2` (`Phase 6/embeddings.py`, `RAG_VectorDB.py`) |
+| `weaviate-client` | `4.25.1` | Weaviate Cloud v4 vector DB client (`Phase 6/RAG_VectorDB.py`) |
 
 Always run scripts using the root venv:
 ```powershell
@@ -169,7 +173,7 @@ Always run scripts using the root venv:
   - `.gitignore` updated with `node_modules/` and `dist/`.
 - **Verified:** `npm run build` passed (`✓ built in 519ms`); offline `TestClient` verified CORS + `history` narrowing; live tests against Groq verified streaming (`613` chunks for `"Tell me about this candidate."`) and 2-turn memory (`"Tell me about his projects."` → `"Which one was the hardest?"` correctly resolved `"one"` to the projects and honestly declined to fabricate which was hardest).
 
-### Phase 6 — RAG Intro & Embeddings (`Phase 6/RAG_intro.py`, `Phase 6/embeddings.py`)
+### Phase 6 — RAG Intro, Embeddings & Vector DB (`Phase 6/`)
 #### `RAG_intro.py`
 - Beginner-friendly minimal RAG starter using an in-memory `knowledge_base` dict, keyword-based `retrieve_info(QUE)`, and `ask_llm(question: str)` injecting retrieved context into the system prompt with `openai/gpt-oss-20b`.
 - **Fixes completed this session:** Fixed `messges=messsages` typo, added `str` / `ChatCompletionMessageParam` typing (resolving Pylance `reportCallIssue` & `reportAssignmentType`), removed unused `pathlib` import, added `return response.choices[0].message.content`, and separated `system` and `user` into two distinct dicts in `messages` (previously duplicate keys inside one dict caused `system` to overwrite `user`).
@@ -183,10 +187,25 @@ Always run scripts using the root venv:
 - **Fixes completed this session:** Added missing `ChatCompletionMessageParam` import (user), renamed shadowed loop var `DOC` -> `emb` and passed `emb` into `cosine_similarity`, sorted explicitly by score (`key=lambda x: x[0]`), added `context: str`, fixed `sys_prompt` typo/grounding (`Answer in one line using only this context...`), removed unused `Path` import & commented-out demo lines, added trailing newline, and added retrieved-match debug print.
 - **Verified:** `py_compile` passed (not run live to save Groq quota); `numpy==2.4.6` and `sentence-transformers==6.3.0` installed in root `pyproject.toml` / `uv.lock`.
 
-### Latest Session Checkpoint (2026-12-29 — Basic Semantic RAG in `embeddings.py` Pushed)
-- **Committed & pushed:** [embeddings.py](Phase%206/embeddings.py) and [context.md](context.md).
+#### `RAG_VectorDB.py` & `CHAN_DB.md` (Weaviate Cloud)
+- 12-part beginner-friendly Weaviate Cloud conversion of the Qdrant RAG script: loads `REST_Endpoint`, `cluster_api_key`, and `GROQ_API_KEY` from root `.env` (`Gprc_Endpoint` in `.env` has a typo but isn't needed by `connect_to_weaviate_cloud`).
+- Uses `weaviate-client==4.25.1` (`Configure.Vectors.self_provided` + `Configure.VectorIndex.hfresh(distance_metric=VectorDistances.COSINE)`), `DataObject` / `insert_many` with `has_errors` check + async-indexing wait loop, `near_vector` with `MetadataQuery(distance=True)` (`score = 1 - distance`), `Path(__file__).parent / "knowledge.txt"`, `ChatCompletionMessageParam` typing with `openai/gpt-oss-20b`, and `try/finally: client.close()`.
+- **Free-tier Weaviate Cloud gotchas discovered & fixed live:**
+  1. `hnsw` is rejected with `422 CONFIG_NOT_ALLOWED` — free tier requires `hfresh`.
+  2. `hfresh` indexes asynchronously right after `insert_many` (immediate search returned 0 hits) — added a short poll loop until all uploaded objects appear.
+- **Companion guide:** [CHAN_DB.md](Phase%206/CHAN_DB.md) gives a Qdrant-vs-Weaviate cheat sheet and part-by-part walkthrough.
+- **Verified live:** Connected (`is_ready: True`, `is_live: True`), uploaded 6 lines from `knowledge.txt`, top match `Score: 0.426` (`"Employees receive 24 days of paid leave per year.",`), Groq answered `"24 days."`, connection closed cleanly.
+- **Optional cleanup note:** `Phase 6/knowledge.txt` currently has Python-list quotes/commas and splits the office/WFH sentence across two lines — flattening it to 5 plain sentences will improve retrieval cleanliness.
+
+### Latest Session Checkpoint (2026-12-30 — Weaviate Cloud RAG Pushed)
+- **Committed & pushed:** [RAG_VectorDB.py](Phase%206/RAG_VectorDB.py), [CHAN_DB.md](Phase%206/CHAN_DB.md), [knowledge.txt](Phase%206/knowledge.txt), `pyproject.toml`, `uv.lock` (`weaviate-client==4.25.1`), and [context.md](context.md).
 - **Left excluded/unstaged:** The 3 personal resume PDFs in `Phase 3/` (untracked) and the 1-line whitespace diff in `Phase 6/RAG_intro.py` (unstaged).
-- **Next step:** Run `Phase 6/embeddings.py` live to verify retrieval + answer quality, optionally add a minimum similarity threshold (e.g., for out-of-scope questions) and top-k chunk retrieval, and fix the 3 minor bugs in `Phase 6/RAG_intro.py`.
+- **Previous commit on `origin/main`:** `4e3829e` (`embeddings.py` semantic RAG).
+- **Next step:** Clean up `Phase 6/knowledge.txt` into 5 plain sentences if desired, optionally rename `Gprc_Endpoint` -> `Grpc_Endpoint` in `.env`, and continue building out Phase 6 (e.g., chunking larger documents, top-k tuning, similarity threshold).
+
+- **Previous milestone (2026-12-29 — Basic Semantic RAG in `embeddings.py` Pushed):**
+- **Committed & pushed (`4e3829e`):** [embeddings.py](Phase%206/embeddings.py) and [context.md](context.md).
+- **Left excluded/unstaged:** The 3 personal resume PDFs in `Phase 3/` (untracked) and the 1-line whitespace diff in `Phase 6/RAG_intro.py` (unstaged).
 
 - **Previous milestone (2026-12-29 — Phase 6 Initial Embeddings Demo Pushed):**
 - **Committed & pushed (`ce93e90`):** [embeddings.py](Phase%206/embeddings.py), [pyproject.toml](pyproject.toml), [uv.lock](uv.lock), and [context.md](context.md).
@@ -267,8 +286,9 @@ Always run scripts using the root venv:
 ---
 
 ## 5. Git Status & History Notes
-- **Latest milestone (2026-12-29):** Upgraded `Phase 6/embeddings.py` into a working basic semantic RAG system (`all-MiniLM-L6-v2` + NumPy `cosine_similarity` + Groq), reviewed and fixed retrieval shadowing, typing, prompt grounding, and cleanup.
+- **Latest milestone (2026-12-30):** Built & verified live Weaviate Cloud RAG pipeline in `Phase 6/RAG_VectorDB.py` (with `weaviate-client==4.25.1`, `hfresh` index, async-indexing wait loop) and Qdrant-vs-Weaviate guide `Phase 6/CHAN_DB.md`.
 - **Commit history (previous commits, newest first):**
+  - `4e3829e` feat(phase6): build basic semantic RAG in embeddings.py and update context.md
   - `ce93e90` feat(phase6): add embeddings.py, dependencies, and update context.md
   - `727a7df` docs: record end-of-session Phase 6 checkpoint (b786eb3)
   - `b786eb3` feat(phase6): add RAG_intro.py and update context.md
