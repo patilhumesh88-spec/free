@@ -75,17 +75,15 @@ try:
         ),
         properties=[
             Property(name="text", data_type=DataType.TEXT),
-            # Tokenization.FIELD matches exact strings (like Qdrant KEYWORD index)
             Property(
                 name="category",
                 data_type=DataType.TEXT,
-                tokenization=Tokenization.FIELD,
+                tokenization=Tokenization.FIELD, 
             ),
         ],
     )
 
     print(f"Created collection: {COLLECTION_NAME}")
-    print("Vectors: self_provided (size auto-detected on insert)")
     print("Distance: COSINE")
 
 

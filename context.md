@@ -193,15 +193,19 @@ Always run scripts using the root venv:
 - **Free-tier Weaviate Cloud gotchas discovered & fixed live:**
   1. `hnsw` is rejected with `422 CONFIG_NOT_ALLOWED` — free tier requires `hfresh`.
   2. `hfresh` indexes asynchronously right after `insert_many` (immediate search returned 0 hits) — added a short poll loop until all uploaded objects appear.
+  3. **1-collection limit per cluster** (`429 USAGE_LIMIT_EXCEEDED`) — switching `Knowledge` → `KnowledgeFilter` failed until the old `Knowledge` collection was deleted.
 - **Companion guide:** [CHAN_DB.md](Phase%206/CHAN_DB.md) gives a Qdrant-vs-Weaviate cheat sheet and part-by-part walkthrough.
 - **Verified live:** Connected (`is_ready: True`, `is_live: True`), uploaded 6 lines from `knowledge.txt`, top match `Score: 0.426` (`"Employees receive 24 days of paid leave per year.",`), Groq answered `"24 days."`, connection closed cleanly.
 - **Cleanup & filter update completed:** Converted `Phase 6/knowledge.txt` → [knowledge.json](Phase%206/knowledge.json) as 5 `{"text", "category"}` objects (`leave`, `work_policy`, `reimbursement`, `hr_policy`) and updated [RAG_VectorDB.py](Phase%206/RAG_VectorDB.py) to use `Tokenization.FIELD` on `category`, `search_with_filter()`, and `reimbursement_filter` (verified offline with `py_compile` + JSON schema check).
 
-### Latest Session Checkpoint (2026-12-30 — Weaviate Filter + `knowledge.json` Pushed)
-- **Committed & pushed:** [RAG_VectorDB.py](Phase%206/RAG_VectorDB.py) (`KnowledgeFilter`, `Tokenization.FIELD`, `search_with_filter`, `reimbursement_filter`), [knowledge.json](Phase%206/knowledge.json) (5 `{"text", "category"}` objects), [CHAN_DB.md](Phase%206/CHAN_DB.md), and [context.md](context.md).
-- **Left excluded/unstaged:** The 3 personal resume PDFs in `Phase 3/` (untracked), the 1-line whitespace diff in `Phase 6/RAG_intro.py`, and `Phase 6/knowledge.txt` (re-saved locally with `"is_active": true` — review whether to delete it or merge `is_active` into `knowledge.json`).
-- **Previous commit on `origin/main`:** `9d4e9ab` (initial Weaviate Cloud RAG pipeline).
-- **Next step:** Run [RAG_VectorDB.py](Phase%206/RAG_VectorDB.py) live to verify the `reimbursement` filter, decide whether to merge `"is_active": true` from `knowledge.txt` into `knowledge.json` (and remove `knowledge.txt`), and continue building out Phase 6 (e.g., chunking, top-k tuning, similarity threshold).
+### Latest Session Checkpoint (2026-12-30 — Phase 6 Sync & Free-Tier Gotcha #3 Pushed)
+- **Committed & pushed:** [RAG_VectorDB.py](Phase%206/RAG_VectorDB.py), [RAG_intro.py](Phase%206/RAG_intro.py), `Phase 6/knowledge.txt` (user's 6-item JSON with `"is_active": true`), and [context.md](context.md) (added Weaviate Cloud 1-collection free-tier limit note).
+- **Kept excluded/untracked:** Only the 3 personal resume PDFs in `Phase 3/`.
+- **Previous commit on `origin/main`:** `d6622fb` (Weaviate metadata filtering + [knowledge.json](Phase%206/knowledge.json)).
+- **Next step:** Run [RAG_VectorDB.py](Phase%206/RAG_VectorDB.py) live against `KnowledgeFilter` (old `Knowledge` collection already cleared), decide whether to merge `"is_active": true` from `knowledge.txt` into `knowledge.json` (and remove `knowledge.txt`), and continue building out Phase 6 (e.g., chunking, top-k tuning, similarity threshold).
+
+- **Previous milestone (2026-12-30 — Weaviate Filter + `knowledge.json` Pushed):**
+- **Committed & pushed (`d6622fb`):** [RAG_VectorDB.py](Phase%206/RAG_VectorDB.py) (`KnowledgeFilter`, `Tokenization.FIELD`, `search_with_filter`, `reimbursement_filter`), [knowledge.json](Phase%206/knowledge.json) (5 `{"text", "category"}` objects), [CHAN_DB.md](Phase%206/CHAN_DB.md), and [context.md](context.md).
 
 - **Previous milestone (2026-12-30 — Weaviate Cloud RAG Pushed):**
 - **Committed & pushed (`9d4e9ab`):** [RAG_VectorDB.py](Phase%206/RAG_VectorDB.py), [CHAN_DB.md](Phase%206/CHAN_DB.md), [knowledge.txt](Phase%206/knowledge.txt), `pyproject.toml`, `uv.lock` (`weaviate-client==4.25.1`), and [context.md](context.md).

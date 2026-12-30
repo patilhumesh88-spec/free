@@ -35,5 +35,6 @@ def ask_llm(question: str):
     )                                                                                                                                                      
     return response.choices[0].message.content
 
+
 QUE="what brand underwear he wears?"
 print(ask_llm(QUE))
