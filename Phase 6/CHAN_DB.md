@@ -2,7 +2,7 @@
 
 Beginner-friendly guide explaining every change made when converting your 12-part **Qdrant** RAG script to **Weaviate Cloud** in [RAG_VectorDB.py](RAG_VectorDB.py).
 
-> **Good news:** Parts 4, 5, 10, 11, and 12 (loading `knowledge.txt`, creating embeddings with `all-MiniLM-L6-v2`, connecting to Groq, and asking the LLM) stay almost **identical**! Only the vector database parts changed.
+> **Good news:** Parts 4, 5, 10, 11, and 12 (loading `knowledge.json`, creating embeddings with `all-MiniLM-L6-v2`, connecting to Groq, and asking the LLM) stay almost **identical**! Only the vector database parts changed.
 
 ---
 
@@ -64,13 +64,15 @@ Five small differences:
    ]
    ```
 
-### Part 4 — Loading `knowledge.txt`
-- **Same logic**, plus one tiny quality-of-life fix:
+### Part 4 — Loading `knowledge.json`
+- Uses `json.load(f)` with `Path(__file__).parent` so running the script from the root folder (`ai-engineering\`) still finds `Phase 6/knowledge.json`:
   ```python
-  knowledge_path = Path(__file__).parent / "knowledge.txt"
+  knowledge_path = Path(__file__).parent / "knowledge.json"
+
+  with open(knowledge_path, "r", encoding="utf-8") as f:
+      documents: list[str] = json.load(f)
   ```
-  So running the script from the root folder (`ai-engineering\`) still finds `Phase 6/knowledge.txt`.
-- **Small note about your `knowledge.txt`:** Right now it contains Python list quotes/commas copied from `embeddings.py` (and the office/WFH sentence is split across 2 lines). It still works, or you can rewrite it as 5 plain sentences (one fact per line) for cleaner search results.
+- Cleaned into 5 plain-sentence JSON strings (removed the old Python-list quotes/commas and merged the split office/WFH sentence).
 
 ### Part 5 — Creating Embeddings
 - **Unchanged!** `SentenceTransformer("all-MiniLM-L6-v2")` still outputs 384 numbers per document.

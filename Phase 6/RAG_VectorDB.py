@@ -2,6 +2,7 @@
 # PART 1 — IMPORTS AND ENVIRONMENT
 # ============================================================
 
+import json
 import os
 import time
 from pathlib import Path
@@ -9,9 +10,15 @@ from pathlib import Path
 from dotenv import load_dotenv
 import weaviate
 from weaviate.classes.init import Auth
-from weaviate.classes.config import Configure, VectorDistances, Property, DataType
+from weaviate.classes.config import (
+    Configure,
+    VectorDistances,
+    Property,
+    DataType,
+    Tokenization,
+)
 from weaviate.classes.data import DataObject
-from weaviate.classes.query import MetadataQuery
+from weaviate.classes.query import Filter, MetadataQuery
 from sentence_transformers import SentenceTransformer
 from groq import Groq
 from groq.types.chat import ChatCompletionMessageParam
@@ -49,7 +56,7 @@ try:
     # ============================================================
 
     # Weaviate collection names start with a capital letter by convention
-    COLLECTION_NAME = "Knowledge"
+    COLLECTION_NAME = "KnowledgeFilter"
 
     # Delete collection if it already exists (fresh start for learning)
     if client.collections.exists(COLLECTION_NAME):
@@ -68,6 +75,12 @@ try:
         ),
         properties=[
             Property(name="text", data_type=DataType.TEXT),
+            # Tokenization.FIELD matches exact strings (like Qdrant KEYWORD index)
+            Property(
+                name="category",
+                data_type=DataType.TEXT,
+                tokenization=Tokenization.FIELD,
+            ),
         ],
     )
 
@@ -81,14 +94,10 @@ try:
     # ============================================================
 
     # Use Path(__file__).parent so this works no matter which folder you run from
-    knowledge_path = Path(__file__).parent / "knowledge.txt"
+    knowledge_path = Path(__file__).parent / "knowledge.json"
 
     with open(knowledge_path, "r", encoding="utf-8") as f:
-        documents = [
-            line.strip()
-            for line in f
-            if line.strip()
-        ]
+        documents: list[dict[str, str]] = json.load(f)
 
     print(f"Loaded {len(documents)} documents")
 
@@ -99,11 +108,12 @@ try:
 
     print("Loading embedding model...")
 
-    model = SentenceTransformer("all-MiniLM-L6-v2")  # outputs 384 numbers per line
+    model = SentenceTransformer("all-MiniLM-L6-v2")  # outputs 384 numbers per document
 
     print("Embedding model ready!")
 
-    embeddings = model.encode(documents)
+    texts = [document["text"] for document in documents]
+    embeddings = model.encode(texts)
 
     print(f"Generated {len(embeddings)} embeddings")
     print(f"Embedding size: {len(embeddings[0])}")
@@ -120,9 +130,7 @@ try:
 
     for i, embedding in enumerate(embeddings):
         obj = DataObject(
-            properties={
-                "text": documents[i],
-            },
+            properties=documents[i],  # {"text": ..., "category": ...}
             vector=embedding.tolist(),
         )
         objects.append(obj)
@@ -163,11 +171,31 @@ try:
         results = collection.query.near_vector(
             near_vector=query_vector,
             limit=top_k,
-            return_properties=["text"],
+            return_properties=["text", "category"],
             return_metadata=MetadataQuery(distance=True),
         ).objects
 
         return results
+
+
+    def search_with_filter(query: str, query_filter=None, top_k: int = 3):
+        # Convert the question into an embedding
+        query_vector = model.encode(query).tolist()
+
+        # Search Weaviate with an optional metadata filter
+        results = collection.query.near_vector(
+            near_vector=query_vector,
+            limit=top_k,
+            filters=query_filter,
+            return_properties=["text", "category"],
+            return_metadata=MetadataQuery(distance=True),
+        ).objects
+
+        return results
+
+
+    # Filter equivalent to Qdrant's must=[FieldCondition(key="category", match=MatchValue("reimbursement"))]
+    reimbursement_filter = Filter.by_property("category").equal("reimbursement")
 
 
     # ============================================================
@@ -176,16 +204,16 @@ try:
 
     query = "How many vacation days do I get?"
 
-    results = search(query, top_k=3)
+    results = search_with_filter(query, reimbursement_filter, top_k=3)
 
-    print("\nSearch results:")
+    print("\nFiltered search results (category == 'reimbursement'):")
 
     for result in results:
         distance = result.metadata.distance
         if distance is not None:
             # Cosine similarity = 1 - cosine distance (higher score = better match)
             score = 1 - distance
-            print(f"Score: {score:.3f} (Distance: {distance:.3f})")
+            print(f"Score: {score:.3f} (Distance: {distance:.3f}) | Category: {result.properties['category']}")
         print(result.properties["text"])
         print()
 

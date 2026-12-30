@@ -59,7 +59,7 @@ ai-engineering/
 └── Phase 6/
     ├── CHAN_DB.md                # Beginner Qdrant vs Weaviate comparison guide for RAG_VectorDB.py
     ├── embeddings.py             # Basic semantic RAG system (all-MiniLM-L6-v2 + NumPy cosine_similarity + Groq)
-    ├── knowledge.txt             # Sample HR knowledge lines read by RAG_VectorDB.py
+    ├── knowledge.json            # Sample HR knowledge array read by RAG_VectorDB.py
     ├── RAG_intro.py              # Beginner RAG intro (dict knowledge base + keyword retrieve_info + Groq)
     └── RAG_VectorDB.py           # 12-part Weaviate Cloud RAG pipeline (all-MiniLM-L6-v2 + hfresh + Groq)
 ```
@@ -189,19 +189,23 @@ Always run scripts using the root venv:
 
 #### `RAG_VectorDB.py` & `CHAN_DB.md` (Weaviate Cloud)
 - 12-part beginner-friendly Weaviate Cloud conversion of the Qdrant RAG script: loads `REST_Endpoint`, `cluster_api_key`, and `GROQ_API_KEY` from root `.env` (`Gprc_Endpoint` in `.env` has a typo but isn't needed by `connect_to_weaviate_cloud`).
-- Uses `weaviate-client==4.25.1` (`Configure.Vectors.self_provided` + `Configure.VectorIndex.hfresh(distance_metric=VectorDistances.COSINE)`), `DataObject` / `insert_many` with `has_errors` check + async-indexing wait loop, `near_vector` with `MetadataQuery(distance=True)` (`score = 1 - distance`), `Path(__file__).parent / "knowledge.txt"`, `ChatCompletionMessageParam` typing with `openai/gpt-oss-20b`, and `try/finally: client.close()`.
+- Uses `weaviate-client==4.25.1` (`Configure.Vectors.self_provided` + `Configure.VectorIndex.hfresh(distance_metric=VectorDistances.COSINE)`), `KnowledgeFilter` collection with `Tokenization.FIELD` on `category`, `DataObject` / `insert_many` with `has_errors` check + async-indexing wait loop, `near_vector` with `Filter` (`search_with_filter` + `reimbursement_filter`) and `MetadataQuery(distance=True)` (`score = 1 - distance`), `Path(__file__).parent / "knowledge.json"` loaded via `json.load(f)`, `ChatCompletionMessageParam` typing with `openai/gpt-oss-20b`, and `try/finally: client.close()`.
 - **Free-tier Weaviate Cloud gotchas discovered & fixed live:**
   1. `hnsw` is rejected with `422 CONFIG_NOT_ALLOWED` — free tier requires `hfresh`.
   2. `hfresh` indexes asynchronously right after `insert_many` (immediate search returned 0 hits) — added a short poll loop until all uploaded objects appear.
 - **Companion guide:** [CHAN_DB.md](Phase%206/CHAN_DB.md) gives a Qdrant-vs-Weaviate cheat sheet and part-by-part walkthrough.
 - **Verified live:** Connected (`is_ready: True`, `is_live: True`), uploaded 6 lines from `knowledge.txt`, top match `Score: 0.426` (`"Employees receive 24 days of paid leave per year.",`), Groq answered `"24 days."`, connection closed cleanly.
-- **Optional cleanup note:** `Phase 6/knowledge.txt` currently has Python-list quotes/commas and splits the office/WFH sentence across two lines — flattening it to 5 plain sentences will improve retrieval cleanliness.
+- **Cleanup & filter update completed:** Converted `Phase 6/knowledge.txt` → [knowledge.json](Phase%206/knowledge.json) as 5 `{"text", "category"}` objects (`leave`, `work_policy`, `reimbursement`, `hr_policy`) and updated [RAG_VectorDB.py](Phase%206/RAG_VectorDB.py) to use `Tokenization.FIELD` on `category`, `search_with_filter()`, and `reimbursement_filter` (verified offline with `py_compile` + JSON schema check).
 
-### Latest Session Checkpoint (2026-12-30 — Weaviate Cloud RAG Pushed)
-- **Committed & pushed:** [RAG_VectorDB.py](Phase%206/RAG_VectorDB.py), [CHAN_DB.md](Phase%206/CHAN_DB.md), [knowledge.txt](Phase%206/knowledge.txt), `pyproject.toml`, `uv.lock` (`weaviate-client==4.25.1`), and [context.md](context.md).
-- **Left excluded/unstaged:** The 3 personal resume PDFs in `Phase 3/` (untracked) and the 1-line whitespace diff in `Phase 6/RAG_intro.py` (unstaged).
+### Latest Session Checkpoint (2026-12-30 — Weaviate Filter + `knowledge.json` Pushed)
+- **Committed & pushed:** [RAG_VectorDB.py](Phase%206/RAG_VectorDB.py) (`KnowledgeFilter`, `Tokenization.FIELD`, `search_with_filter`, `reimbursement_filter`), [knowledge.json](Phase%206/knowledge.json) (5 `{"text", "category"}` objects), [CHAN_DB.md](Phase%206/CHAN_DB.md), and [context.md](context.md).
+- **Left excluded/unstaged:** The 3 personal resume PDFs in `Phase 3/` (untracked), the 1-line whitespace diff in `Phase 6/RAG_intro.py`, and `Phase 6/knowledge.txt` (re-saved locally with `"is_active": true` — review whether to delete it or merge `is_active` into `knowledge.json`).
+- **Previous commit on `origin/main`:** `9d4e9ab` (initial Weaviate Cloud RAG pipeline).
+- **Next step:** Run [RAG_VectorDB.py](Phase%206/RAG_VectorDB.py) live to verify the `reimbursement` filter, decide whether to merge `"is_active": true` from `knowledge.txt` into `knowledge.json` (and remove `knowledge.txt`), and continue building out Phase 6 (e.g., chunking, top-k tuning, similarity threshold).
+
+- **Previous milestone (2026-12-30 — Weaviate Cloud RAG Pushed):**
+- **Committed & pushed (`9d4e9ab`):** [RAG_VectorDB.py](Phase%206/RAG_VectorDB.py), [CHAN_DB.md](Phase%206/CHAN_DB.md), [knowledge.txt](Phase%206/knowledge.txt), `pyproject.toml`, `uv.lock` (`weaviate-client==4.25.1`), and [context.md](context.md).
 - **Previous commit on `origin/main`:** `4e3829e` (`embeddings.py` semantic RAG).
-- **Next step:** Clean up `Phase 6/knowledge.txt` into 5 plain sentences if desired, optionally rename `Gprc_Endpoint` -> `Grpc_Endpoint` in `.env`, and continue building out Phase 6 (e.g., chunking larger documents, top-k tuning, similarity threshold).
 
 - **Previous milestone (2026-12-29 — Basic Semantic RAG in `embeddings.py` Pushed):**
 - **Committed & pushed (`4e3829e`):** [embeddings.py](Phase%206/embeddings.py) and [context.md](context.md).
