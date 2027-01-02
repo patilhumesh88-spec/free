@@ -24,7 +24,6 @@ ai-engineering/
 ├── .venv/                        # Shared root venv for all phases (gitignored)
 ├── .vscode/settings.json         # Editor config (gitignored)
 ├── AGENTS.md                     # Auto-loads context.md at session start in Antigravity
-├── catchup.md                    # Friendly deep-dive map of Phase 3/EVA_V2.py (formerly EVA.py)
 ├── context.md                    # This file (renamed from README.md)
 ├── pyproject.toml                # Root uv project config (readme = "context.md")
 ├── uv.lock                       # Locked dependency versions
@@ -44,22 +43,23 @@ ai-engineering/
 │   ├── PROMPT_CHAINING.py        # Basic 3-step prompt chaining demo (resume -> JD -> match)
 │   └── STREAMING.py              # Groq streaming completion demo (moved from root)
 ├── Phase 5/
-    ├── api.py                    # FastAPI backend (POST /ask streaming, POST /match JD JSON, EN/HI, CORS)
-    ├── requirements.txt          # Pinned 5 backend deps for Render deploy only (local dev uses root uv .venv)
-    ├── UM.py                     # Candidate profile models, Groq client, real links, and single system_prompt
-    └── frontend/                 # React 19 + Vite 6 + CSS Chat UI (_humesh7, Night/Cream glass, voice, seasons)
-        ├── .env.example          # Documents VITE_API_URL for Vercel deployment
-        ├── index.html
-        ├── package.json
-        ├── vite.config.js
-        └── src/
-            ├── App.css
-            ├── App.jsx
-            └── main.jsx
+│   ├── api.py                    # FastAPI backend (POST /ask streaming, POST /match JD JSON, EN/HI, CORS)
+│   ├── requirements.txt          # Pinned 5 backend deps for Render deploy only (local dev uses root uv .venv)
+│   ├── UM.py                     # Candidate profile models, Groq client, real links, and single system_prompt
+│   └── frontend/                 # React 19 + Vite 6 + CSS Chat UI (_humesh7, Night/Cream glass, voice, seasons)
+│       ├── .env.example          # Documents VITE_API_URL for Vercel deployment
+│       ├── index.html
+│       ├── package.json
+│       ├── package-lock.json
+│       ├── vite.config.js
+│       └── src/
+│           ├── App.css
+│           ├── App.jsx
+│           └── main.jsx
 └── Phase 6/
     ├── CHAN_DB.md                # Beginner Qdrant vs Weaviate comparison guide for RAG_VectorDB.py
     ├── embeddings.py             # Basic semantic RAG system (all-MiniLM-L6-v2 + NumPy cosine_similarity + Groq)
-    ├── knowledge.json            # Sample HR knowledge array read by RAG_VectorDB.py
+    ├── knowledge.json            # Sample HR knowledge array read by RAG_VectorDB.py (text, category, is_active)
     ├── RAG_intro.py              # Beginner RAG intro (dict knowledge base + keyword retrieve_info + Groq)
     └── RAG_VectorDB.py           # 12-part Weaviate Cloud RAG pipeline (all-MiniLM-L6-v2 + hfresh + Groq)
 ```
@@ -198,7 +198,31 @@ Always run scripts using the root venv:
 - **Verified live:** Connected (`is_ready: True`, `is_live: True`), uploaded 6 lines from `knowledge.txt`, top match `Score: 0.426` (`"Employees receive 24 days of paid leave per year.",`), Groq answered `"24 days."`, connection closed cleanly.
 - **Cleanup & filter update completed:** Converted `Phase 6/knowledge.txt` → [knowledge.json](Phase%206/knowledge.json) as 5 `{"text", "category"}` objects (`leave`, `work_policy`, `reimbursement`, `hr_policy`) and updated [RAG_VectorDB.py](Phase%206/RAG_VectorDB.py) to use `Tokenization.FIELD` on `category`, `search_with_filter()`, and `reimbursement_filter` (verified offline with `py_compile` + JSON schema check).
 
-### Latest Session Checkpoint (2026-12-30 — Phase 6 Sync & Free-Tier Gotcha #3 Pushed)
+### Latest Session Checkpoint (2027-01-02 — Full Audit, `catchup.md` Deleted & Quick Fixes Applied)
+- **Removed:** Deleted stale `catchup.md`.
+- **Fixed across all phases (offline, 0 Groq calls):**
+  - `pyproject.toml`: Updated placeholder `description`.
+  - `Phase 1/1.py`: Removed dead commented-out duplicate block, fixed prompt typos, added empty-`choices` guard.
+  - `Phase 2/json_pydantic.py`: Removed redundant pasted `{schema}` from `system_prompt` (`strict: True` already enforces it) and empty-`choices` guard.
+  - `Phase 3/EVA_V1.py`: Removed redundant `schema_json` from prompt, added `MAX_RESUME_CHARS = 24_000`, DOCX header/footer extraction, empty-`choices` guard, and `APIConnectionError`/`APIStatusError` handling.
+  - `Phase 3/EVA_V2.py`: Fixed relative URL normalization in `_clean_extracted_url()`, aligned redirect-limit `status="redirected"` with `legit_verdict="Warning"`, fixed stale `RES_REV.py` comment, added DOCX header/footer text & hyperlink scanning, and deduplicated double cache-key checks on cache misses (`check_cache=False`).
+  - `Phase 4/STREAMING.py`: Removed unused `pathlib`/`sleep` imports, added `if not chunk.choices: continue`, trailing `print()`, and `if __name__ == "__main__":`.
+  - `Phase 4/PROMPT_CHAINING.py`: Removed unused `pathlib` import, fixed `step2_Job_Des_extract` resume-vs-JD wording and typos, updated `step1_res_extract` to include experience, added `: str` types to `step3_match`, `temperature=0`, empty-`choices` guard, and `if __name__ == "__main__":`.
+  - `Phase 5/api.py`: Added empty-question HTTP 400 validation, Groq error handling (429/502) on `/ask` and `/match`, mid-stream error catch, empty-`choices` check, and `Cache-Control`/`X-Accel-Buffering` SSE headers.
+  - `Phase 5/frontend/index.html` & `App.jsx`: Added `_humesh7 — AI Chat` title + inline SVG favicon, final `decoder.decode()` UTF-8 flush (for Hindi/emoji), `try/catch` around remaining `localStorage` calls and `recognition.start()`, environment-neutral backend error message, `type="button"` on header/JD buttons, and removed unused `theme-btn` class.
+  - `Phase 6/RAG_intro.py`: Fixed `dressing_style` `KeyError` (`"dressing style"`), fixed `retrieve_info(QUE)` global leak → `question`, fixed `knowldge{context}` typo & `None` handling, added `temperature=0`, empty-`choices` guard, `if __name__ == "__main__":`, and trailing newline.
+  - `Phase 6/embeddings.py`: Guarded `cosine_similarity` against zero-norm vectors, added `temperature=0`, empty-`choices` guard, and `if __name__ == "__main__":`.
+  - `Phase 6/RAG_VectorDB.py`: Adjusted indexing wait loop count for `insert_response.errors` + timeout warning, simplified `search()` to call `search_with_filter(query, None, top_k)`, added `temperature=0` and empty-`choices` guard.
+  - `Phase 6/CHAN_DB.md`: Updated for `KnowledgeFilter`, `Tokenization.FIELD`, `Filter`/`search_with_filter`, `reimbursement_filter`, indexing timeout warning, and 1-collection free-tier limit.
+- **User decisions applied (same session):**
+  - Merged `"is_active": true` into `Phase 6/knowledge.json` (5 objects), added `DataType.BOOL` `is_active` property to `Phase 6/RAG_VectorDB.py` + `CHAN_DB.md`, and deleted `Phase 6/knowledge.txt`.
+  - Replaced `Phase 6/RAG_intro.py` sample dict/query with clean HR policy examples (`"leave policy"`, `"office hours"`, unanswerable gym reimbursement query).
+  - Translated Phase 5 `App.jsx` header buttons, Match JD panel labels, verdict badges, loading/typing indicators, and fetch errors into Hindi when `हिंदी` is selected (API enum stays English for Pydantic strict validation).
+  - Kept `Phase 3/EVA_V2.py` `MODEL`/`PROMPT_VERSION` (`"eva-v1"`) cache keys untouched so existing `.eva_cache/` stays valid.
+  - Replaced sample email/phone in `Phase 2/json_pydantic.py` with obvious dummy values (`alice@example.com` / `5550100123`).
+- **Remaining optional items:** Live runs (`RAG_VectorDB.py` vs `KnowledgeFilter`, `EVA_V2.py --react`, Phase 5 Render/Vercel smoke test), `UM.py` hardest-project/hackathon outcome note, `Gprc_Endpoint` typo in local `.env`, and optional `EVA_V2.py` `any_of` OR-groups / `tests/`.
+
+### Previous Session Checkpoint (2026-12-30 — Phase 6 Sync & Free-Tier Gotcha #3 Pushed)
 - **Committed & pushed:** [RAG_VectorDB.py](Phase%206/RAG_VectorDB.py), [RAG_intro.py](Phase%206/RAG_intro.py), `Phase 6/knowledge.txt` (user's 6-item JSON with `"is_active": true`), and [context.md](context.md) (added Weaviate Cloud 1-collection free-tier limit note).
 - **Kept excluded/untracked:** Only the 3 personal resume PDFs in `Phase 3/`.
 - **Previous commit on `origin/main`:** `d6622fb` (Weaviate metadata filtering + [knowledge.json](Phase%206/knowledge.json)).
@@ -294,8 +318,11 @@ Always run scripts using the root venv:
 ---
 
 ## 5. Git Status & History Notes
-- **Latest milestone (2026-12-30):** Built & verified live Weaviate Cloud RAG pipeline in `Phase 6/RAG_VectorDB.py` (with `weaviate-client==4.25.1`, `hfresh` index, async-indexing wait loop) and Qdrant-vs-Weaviate guide `Phase 6/CHAN_DB.md`.
+- **Latest milestone (2027-01-02):** Full repo audit completed, `catchup.md` removed, and Section 2 quick bugs/cleanups applied offline across Phases 1–6 + docs.
 - **Commit history (previous commits, newest first):**
+  - `63ece58` chore(phase6): sync Phase 6 files and document Weaviate 1-collection limit
+  - `d6622fb` feat(phase6): add Weaviate metadata filtering and knowledge.json
+  - `9d4e9ab` feat(phase6): add Weaviate Cloud RAG pipeline, CHAN_DB guide, and update context.md
   - `4e3829e` feat(phase6): build basic semantic RAG in embeddings.py and update context.md
   - `ce93e90` feat(phase6): add embeddings.py, dependencies, and update context.md
   - `727a7df` docs: record end-of-session Phase 6 checkpoint (b786eb3)

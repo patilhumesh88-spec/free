@@ -587,7 +587,11 @@ function App() {
   // Auto-scroll to the bottom and save history whenever messages change
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(messages));
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(messages));
+    } catch {
+      // Ignore storage errors (e.g. private browsing restrictions or quota limits)
+    }
   }, [messages]);
 
   // Save pasted Job Description so it survives page refreshes
@@ -712,7 +716,16 @@ function App() {
 
     recognitionRef.current = recognition;
     setIsListening(true);
-    recognition.start();
+    try {
+      recognition.start();
+    } catch (err) {
+      setIsListening(false);
+      setVoiceError(
+        isHindi
+          ? `माइक शुरू नहीं हो सका: ${err.message}`
+          : `Could not start microphone: ${err.message}`
+      );
+    }
   }
 
   // Reusable helper to stream any question (typed or quick-action) from FastAPI
@@ -778,20 +791,37 @@ function App() {
         });
       }
 
+      // Flush any trailing multi-byte UTF-8 characters (important for Hindi/emoji)
+      const tailText = decoder.decode();
+      if (tailText) {
+        fullReply += tailText;
+        setMessages((prev) => {
+          const updated = [...prev];
+          const lastIndex = updated.length - 1;
+          updated[lastIndex] = {
+            ...updated[lastIndex],
+            content: updated[lastIndex].content + tailText,
+          };
+          return updated;
+        });
+      }
+
       if (autoSpeak && fullReply.trim()) {
         handleSpeak(fullReply, assistantIndex);
       }
     } catch (error) {
       // Show a simple error inside the assistant bubble if something fails
-      setMessages((prev) => {
-        const updated = [...prev];
-        const lastIndex = updated.length - 1;
-        updated[lastIndex] = {
-          role: "assistant",
-          content: `Could not reach the backend. Make sure FastAPI is running. (${error.message})`,
-        };
-        return updated;
-      });
+        setMessages((prev) => {
+          const updated = [...prev];
+          const lastIndex = updated.length - 1;
+          updated[lastIndex] = {
+            role: "assistant",
+            content: isHindi
+              ? `बैकएंड सर्वर से संपर्क नहीं हो सका। कृपया थोड़ी देर में फिर से कोशिश करें। (${error.message})`
+              : `Could not reach the backend server. Please try again in a moment. (${error.message})`,
+          };
+          return updated;
+        });
     } finally {
       setIsLoading(false);
     }
@@ -828,7 +858,11 @@ function App() {
 
     if (prefersReduced) {
       setMessages([]);
-      localStorage.removeItem(STORAGE_KEY);
+      try {
+        localStorage.removeItem(STORAGE_KEY);
+      } catch {
+        // Ignore storage errors
+      }
       return;
     }
 
@@ -838,7 +872,11 @@ function App() {
     if (snapTimerRef.current) clearTimeout(snapTimerRef.current);
     snapTimerRef.current = setTimeout(() => {
       setMessages([]);
-      localStorage.removeItem(STORAGE_KEY);
+      try {
+        localStorage.removeItem(STORAGE_KEY);
+      } catch {
+        // Ignore storage errors
+      }
       setIsSnapping(false);
     }, 1050 + staggerMs);
   }
@@ -869,7 +907,11 @@ function App() {
       // Shrink JD to a compact editable bar so the match report is visible right away
       setIsJdCompact(true);
     } catch (error) {
-      setMatchError(`Could not match job description. (${error.message})`);
+      setMatchError(
+        isHindi
+          ? `Job Description मैच नहीं हो सका। (${error.message})`
+          : `Could not match job description. (${error.message})`
+      );
     } finally {
       setIsMatching(false);
     }
@@ -893,7 +935,11 @@ function App() {
     setMatchResult(null);
     setMatchError("");
     setIsJdCompact(false);
-    localStorage.removeItem(JD_STORAGE_KEY);
+    try {
+      localStorage.removeItem(JD_STORAGE_KEY);
+    } catch {
+      // Ignore storage errors
+    }
   }
 
   // Keep match percentage safely between 0 and 100 for the progress bar
@@ -908,6 +954,14 @@ function App() {
     if (verdict === "Strong Fit") return "verdict-strong";
     if (verdict === "Partial Fit") return "verdict-partial";
     return "verdict-weak";
+  }
+
+  // Translate suitability verdict label for Hindi UI while keeping API enum English
+  function getVerdictLabel(verdict) {
+    if (!isHindi) return verdict;
+    if (verdict === "Strong Fit") return "मज़बूत फिट";
+    if (verdict === "Partial Fit") return "आंशिक फिट";
+    return "कमज़ोर फिट";
   }
 
   const visibleParticles =
@@ -952,7 +1006,7 @@ function App() {
         <div className="header-actions">
           <button
             type="button"
-            className="header-btn theme-btn"
+            className="header-btn"
             onClick={() =>
               setTheme((prev) => (prev === "dark" ? "light" : "dark"))
             }
@@ -962,7 +1016,13 @@ function App() {
                 : "Switch to night dark mode"
             }
           >
-            {theme === "dark" ? "☀ Cream" : "☾ Night"}
+            {theme === "dark"
+              ? isHindi
+                ? "☀ क्रीम"
+                : "☀ Cream"
+              : isHindi
+                ? "☾ नाइट"
+                : "☾ Night"}
           </button>
           <button
             type="button"
@@ -972,9 +1032,16 @@ function App() {
               setShowJdPanel(false);
             }}
           >
-            {showToolsPanel ? "Hide Tools" : "Tools"}
+            {showToolsPanel
+              ? isHindi
+                ? "टूल्स छिपाएँ"
+                : "Hide Tools"
+              : isHindi
+                ? "टूल्स"
+                : "Tools"}
           </button>
           <button
+            type="button"
             className="header-btn"
             onClick={() => {
               setShowJdPanel((prev) => !prev);
@@ -982,17 +1049,30 @@ function App() {
             }}
           >
             {showJdPanel
-              ? "Hide JD"
+              ? isHindi
+                ? "JD छिपाएँ"
+                : "Hide JD"
               : jobDescription.trim()
-                ? "Match JD (Attached)"
-                : "Match JD"}
+                ? isHindi
+                  ? "JD मैच (जुड़ा)"
+                  : "Match JD (Attached)"
+                : isHindi
+                  ? "JD मैच"
+                  : "Match JD"}
           </button>
           <button
+            type="button"
             className="header-btn"
             onClick={handleNewChat}
             disabled={isLoading || isSnapping || messages.length === 0}
           >
-            {isSnapping ? (isHindi ? "मिट रहा..." : "Clearing...") : "Clear Chat"}
+            {isSnapping
+              ? isHindi
+                ? "मिट रहा..."
+                : "Clearing..."
+              : isHindi
+                ? "चैट साफ करें"
+                : "Clear Chat"}
           </button>
         </div>
       </header>
@@ -1090,7 +1170,9 @@ function App() {
           <div className="jd-top">
             <div className="jd-header-row">
               <label className="jd-label" htmlFor="jd-input">
-                Paste a Job Description for structured matching (also shared with chat):
+                {isHindi
+                  ? "स्ट्रक्चर्ड मैचिंग के लिए Job Description पेस्ट करें (चैट के साथ भी साझा होगा):"
+                  : "Paste a Job Description for structured matching (also shared with chat):"}
               </label>
               {matchResult && (
                 <button
@@ -1098,7 +1180,13 @@ function App() {
                   className="jd-toggle-btn"
                   onClick={() => setIsJdCompact((prev) => !prev)}
                 >
-                  {isJdCompact ? "Expand JD" : "Shrink JD"}
+                  {isJdCompact
+                    ? isHindi
+                      ? "JD बढ़ाएँ"
+                      : "Expand JD"
+                    : isHindi
+                      ? "JD छोटा करें"
+                      : "Shrink JD"}
                 </button>
               )}
             </div>
@@ -1109,11 +1197,16 @@ function App() {
               value={jobDescription}
               onChange={(e) => setJobDescription(e.target.value)}
               onFocus={() => setIsJdCompact(false)}
-              placeholder="Paste the role requirements, skills, and responsibilities here..."
+              placeholder={
+                isHindi
+                  ? "रोल की ज़रूरतें, स्किल्स और ज़िम्मेदारियाँ यहाँ पेस्ट करें..."
+                  : "Paste the role requirements, skills, and responsibilities here..."
+              }
               disabled={isMatching}
             />
             <div className="jd-actions">
               <button
+                type="button"
                 className="jd-match-btn"
                 onClick={handleMatchJob}
                 disabled={isMatching || !jobDescription.trim()}
@@ -1121,18 +1214,21 @@ function App() {
                 {isMatching ? (
                   <span className="btn-loading">
                     <span className="spinner" aria-hidden="true" />
-                    Matching...
+                    {isHindi ? "मैच हो रहा..." : "Matching..."}
                   </span>
+                ) : isHindi ? (
+                  "कैंडिडेट मैच करें"
                 ) : (
                   "Match Candidate"
                 )}
               </button>
               <button
+                type="button"
                 className="header-btn"
                 onClick={handleClearJd}
                 disabled={isMatching}
               >
-                Clear JD
+                {isHindi ? "JD हटाएँ" : "Clear JD"}
               </button>
             </div>
           </div>
@@ -1150,8 +1246,12 @@ function App() {
                 <p className="jd-loading">
                   <span className="spinner" aria-hidden="true" />
                   {isSlowWait
-                    ? "Waking up server (free tier may take ~30–60s)..."
-                    : "Analyzing job description against candidate profile..."}
+                    ? isHindi
+                      ? "सर्वर जाग रहा है (फ्री टियर में ~30–60 सेकंड लग सकते हैं)..."
+                      : "Waking up server (free tier may take ~30–60s)..."
+                    : isHindi
+                      ? "Job Description की कैंडिडेट प्रोफ़ाइल से तुलना हो रही है..."
+                      : "Analyzing job description against candidate profile..."}
                 </p>
               )}
 
@@ -1161,10 +1261,12 @@ function App() {
                 <div className="jd-result">
                   <div className="jd-result-top">
                     <span className={`verdict-badge ${getVerdictClass(matchResult.suitability_verdict)}`}>
-                      {matchResult.suitability_verdict}
+                      {getVerdictLabel(matchResult.suitability_verdict)}
                     </span>
                     <span className="interview-flag">
-                      Interview: {matchResult.should_interview ? "Yes" : "No"}
+                      {isHindi
+                        ? `इंटरव्यू: ${matchResult.should_interview ? "हाँ" : "नहीं"}`
+                        : `Interview: ${matchResult.should_interview ? "Yes" : "No"}`}
                     </span>
                   </div>
 
@@ -1200,12 +1302,13 @@ function App() {
 
                   <p className="jd-summary">{matchResult.summary}</p>
                   <p className="jd-reason">
-                    <strong>Interview note:</strong> {matchResult.interview_reason}
+                    <strong>{isHindi ? "इंटरव्यू नोट:" : "Interview note:"}</strong>{" "}
+                    {matchResult.interview_reason}
                   </p>
 
                   <div className="jd-lists">
                     <div>
-                      <h3>Strengths</h3>
+                      <h3>{isHindi ? "मज़बूत पक्ष" : "Strengths"}</h3>
                       {matchResult.strengths.length > 0 ? (
                         <ul>
                           {matchResult.strengths.map((item, i) => (
@@ -1213,12 +1316,14 @@ function App() {
                           ))}
                         </ul>
                       ) : (
-                        <p className="jd-empty">None listed.</p>
+                        <p className="jd-empty">
+                          {isHindi ? "कोई सूचीबद्ध नहीं।" : "None listed."}
+                        </p>
                       )}
                     </div>
 
                     <div>
-                      <h3>Missing Skills</h3>
+                      <h3>{isHindi ? "कमी वाले स्किल्स" : "Missing Skills"}</h3>
                       {matchResult.missing_skills.length > 0 ? (
                         <ul>
                           {matchResult.missing_skills.map((item, i) => (
@@ -1226,7 +1331,9 @@ function App() {
                           ))}
                         </ul>
                       ) : (
-                        <p className="jd-empty">No major gaps noted.</p>
+                        <p className="jd-empty">
+                          {isHindi ? "कोई बड़ा अंतर नहीं दिखा।" : "No major gaps noted."}
+                        </p>
                       )}
                     </div>
                   </div>
@@ -1282,8 +1389,12 @@ function App() {
                       </span>
                       <span className="typing-label">
                         {isSlowWait
-                          ? "Waking up server (free tier may take ~30–60s)..."
-                          : "Thinking..."}
+                          ? isHindi
+                            ? "सर्वर जाग रहा है (फ्री टियर में ~30–60 सेकंड लग सकते हैं)..."
+                            : "Waking up server (free tier may take ~30–60s)..."
+                          : isHindi
+                            ? "सोच रहा हूँ..."
+                            : "Thinking..."}
                       </span>
                     </span>
                   ) : null}

@@ -4,6 +4,7 @@ from typing import Literal
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
+from groq import APIConnectionError, APIStatusError, BadRequestError, RateLimitError
 from groq.types.chat import ChatCompletionMessageParam
 from groq.types.chat.completion_create_params import ResponseFormat
 from pydantic import BaseModel, ConfigDict, field_validator
@@ -92,6 +93,10 @@ def home():
 # Main chat route: receives a question (plus optional JD), streams back text
 @app.post("/ask")
 def ask(data: Question):
+    user_question = data.question.strip()
+    if not user_question:
+        raise HTTPException(status_code=400, detail="Question cannot be empty.")
+
     active_system_prompt = system_prompt
 
     # If HR pasted a Job Description, include it so follow-up chat questions can reference it
@@ -127,26 +132,47 @@ def ask(data: Question):
             messages.append({"role": "assistant", "content": msg.content})
 
     # Add the new question at the end
-    messages.append({"role": "user", "content": data.question})
+    messages.append({"role": "user", "content": user_question})
 
     # Ask Groq to stream the answer word by word
-    stream = client.chat.completions.create(
-        model=model,
-        messages=messages,
-        temperature=temperature,
-        stream=True,
-    )
+    try:
+        stream = client.chat.completions.create(
+            model=model,
+            messages=messages,
+            temperature=temperature,
+            stream=True,
+        )
+    except RateLimitError:
+        raise HTTPException(
+            status_code=429,
+            detail="Rate limit reached on the AI service. Please try again later.",
+        )
+    except (BadRequestError, APIConnectionError, APIStatusError) as exc:
+        raise HTTPException(
+            status_code=502,
+            detail=f"AI service error: {exc}",
+        )
 
     # Generator function: sends each piece of text as soon as Groq produces it
     def generate_reply():
-        for chunk in stream:
-            if not chunk.choices:
-                continue
-            text = chunk.choices[0].delta.content
-            if text:
-                yield text
+        try:
+            for chunk in stream:
+                if not chunk.choices:
+                    continue
+                text = chunk.choices[0].delta.content
+                if text:
+                    yield text
+        except Exception:
+            yield "\n\n[Stream interrupted. Please try again.]"
 
-    return StreamingResponse(generate_reply(), media_type="text/plain")
+    return StreamingResponse(
+        generate_reply(),
+        media_type="text/plain",
+        headers={
+            "Cache-Control": "no-cache",
+            "X-Accel-Buffering": "no",
+        },
+    )
 
 
 # Job Description matching route: compares candidate data against a pasted JD
@@ -196,13 +222,26 @@ def match_job_description(data: JobDescriptionRequest):
         {"role": "user", "content": user_message},
     ]
 
-    response = client.chat.completions.create(
-        model=model,
-        messages=messages,
-        temperature=temperature,
-        response_format=JOB_MATCH_RESPONSE_FORMAT,
-    )
+    try:
+        response = client.chat.completions.create(
+            model=model,
+            messages=messages,
+            temperature=temperature,
+            response_format=JOB_MATCH_RESPONSE_FORMAT,
+        )
+    except RateLimitError:
+        raise HTTPException(
+            status_code=429,
+            detail="Rate limit reached on the AI service. Please try again later.",
+        )
+    except (BadRequestError, APIConnectionError, APIStatusError) as exc:
+        raise HTTPException(
+            status_code=502,
+            detail=f"AI service error: {exc}",
+        )
 
+    if not response.choices:
+        raise HTTPException(status_code=502, detail="Model returned no choices.")
     content = response.choices[0].message.content
     if not content:
         raise HTTPException(status_code=502, detail="Model returned an empty response.")

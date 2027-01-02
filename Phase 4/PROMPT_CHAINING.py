@@ -1,9 +1,8 @@
 import os
-import pathlib as path
+from time import sleep
 from dotenv import load_dotenv
 from groq import Groq
 from groq.types.chat import ChatCompletionMessageParam
-from time import sleep
 
 load_dotenv()
 my_api_key = os.getenv("GROQ_API_KEY")
@@ -44,47 +43,59 @@ def ask_llm(system_prompt: str, user_prompt: str):
         {"role": "system", "content": system_prompt},
         {"role": "user", "content": user_prompt},
     ]
-    response=client.chat.completions.create(model=model,messages=messages)
-    return response.choices[0].message.content
+    response = client.chat.completions.create(
+        model=model,
+        messages=messages,
+        temperature=0,
+    )
+    if not response.choices:
+        return ""
+    return response.choices[0].message.content or ""
+
 
 def step1_res_extract(resume: str):
-    system_prompt=f""" 
-                you are the professional hr assistant .Extract the skills from the candidate resume which is provided 
-                only return the skills and no other information as well as don't invent new any skills by yourself.
-"""
-    user_prompt=f"""
-                Extract the skill form this resume {resume} and return only the skills in a list format.
-"""
-    return ask_llm(system_prompt,user_prompt)
+    system_prompt = (
+        "You are a professional HR assistant. Extract the candidate's skills and years/entries of experience "
+        "from the provided resume. Return only those facts and do not invent any skills or experience."
+    )
+    user_prompt = (
+        f"Extract the skills and experience from this resume:\n{resume}\n"
+        "Return them in a concise list format."
+    )
+    return ask_llm(system_prompt, user_prompt)
+
 
 def step2_Job_Des_extract(job_description: str):
-    system_prompt=f""" 
-                you are the professional hr assistant .Extract the Job Description from the candidate resume which is provided 
-                only return the Job Description and no other information as well as don't invent new any Job Description by yourself.
-"""
-    user_prompt=f"""
-                Extract the Job Description form this resume {job_description} and return only the Job Description in a list format.
-"""
-    return ask_llm(system_prompt,user_prompt)
+    system_prompt = (
+        "You are a professional HR assistant. Extract the requirements from the provided job description. "
+        "Return only the job description requirements and do not invent any new requirements."
+    )
+    user_prompt = (
+        f"Extract the requirements from this job description:\n{job_description}\n"
+        "Return only the requirements in a list format."
+    )
+    return ask_llm(system_prompt, user_prompt)
 
-def step3_match(candidate_skills,job_description):
-    system_prompt=f""" 
-                you are the professional hr assistant .Match the candidate skills with the job description and return the it in the percentage format whether its a good match or not also produce a short verdict and whether its a good fit or not .
-"""
-    user_prompt=f"""
-               compare and match the skills
-               JOB_DESCRIPTION :
-               {job_description}
-               candidate_skills:
-               {candidate_skills}.
-"""
-    return ask_llm(system_prompt,user_prompt)
 
-candidate=step1_res_extract(RESUME)
-print(candidate)
-sleep(2)
-jd=step2_Job_Des_extract(Job_DES)
-print(jd)
-sleep(2)
-score=step3_match(candidate,jd)
-print(score)
+def step3_match(candidate_skills: str, job_description: str):
+    system_prompt = (
+        "You are a professional HR assistant. Match the candidate's skills and experience against the "
+        "job description requirements. Return a match percentage and a short verdict on whether the candidate is a good fit."
+    )
+    user_prompt = (
+        f"Compare and match the candidate profile against the job description.\n"
+        f"JOB_DESCRIPTION:\n{job_description}\n\n"
+        f"CANDIDATE_PROFILE:\n{candidate_skills}"
+    )
+    return ask_llm(system_prompt, user_prompt)
+
+
+if __name__ == "__main__":
+    candidate = step1_res_extract(RESUME)
+    print(candidate)
+    sleep(2)
+    jd = step2_Job_Des_extract(Job_DES)
+    print(jd)
+    sleep(2)
+    score = step3_match(candidate, jd)
+    print(score)

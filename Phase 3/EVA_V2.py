@@ -395,7 +395,16 @@ def extract_pdf_text(file_path: Path) -> str:
 
 def extract_docx_text(file_path: Path) -> str:
     doc = Document(str(file_path))
-    parts: list[str] = [p.text.strip() for p in doc.paragraphs if p.text.strip()]
+    parts: list[str] = []
+    seen_header_footer: set[str] = set()
+    for section in doc.sections:
+        for area in (section.header, section.footer):
+            for p in area.paragraphs:
+                line = p.text.strip()
+                if line and line not in seen_header_footer:
+                    seen_header_footer.add(line)
+                    parts.append(line)
+    parts.extend(p.text.strip() for p in doc.paragraphs if p.text.strip())
     for table in doc.tables:
         for row in table.rows:
             row_text = " | ".join(
@@ -466,9 +475,21 @@ def _clean_extracted_url(raw: str) -> str:
         url = url[:-1]
     while url.endswith(")") and url.count(")") > url.count("("):
         url = url[:-1]
-    if url.lower().startswith("mailto:") or url.lower().startswith("tel:"):
+    lower = url.lower()
+    if not url or lower.startswith(("mailto:", "tel:", "javascript:", "data:", "#")):
+        return ""
+    if url.startswith("//"):
+        return f"https:{url}"
+    if url.startswith(("/", "./", "../", "?")):
         return ""
     if not re.match(r"^[a-zA-Z][a-zA-Z0-9+.-]*://", url):
+        first_seg = url.split("/", 1)[0].split("?", 1)[0].lower()
+        local_exts = (
+            ".html", ".htm", ".pdf", ".docx", ".doc", ".txt",
+            ".md", ".png", ".jpg", ".jpeg", ".gif", ".svg", ".php",
+        )
+        if "." not in first_seg or first_seg.endswith(local_exts):
+            return ""
         # Bare domain/path like github.com/user or www.example.com
         url = f"https://{url}"
     return url
@@ -535,6 +556,10 @@ def _extract_docx_links(file_path: Path) -> list[ExtractedLink]:
                         )
                     )
 
+        for section in doc.sections:
+            for area in (section.header, section.footer):
+                for paragraph in area.paragraphs:
+                    scan_element(paragraph._element)
         for paragraph in doc.paragraphs:
             scan_element(paragraph._element)
         for table in doc.tables:
@@ -702,9 +727,10 @@ def parse_job_description(
     jd_text: str,
     client: Groq,
     use_cache: bool = True,
+    check_cache: bool = True,
 ) -> tuple[JobChecklist, bool]:
     cache_key = make_cache_key("jd", jd_text)
-    if use_cache:
+    if use_cache and check_cache:
         cached = read_cache(cache_key)
         if cached is not None:
             return JobChecklist.model_validate_json(cached), True
@@ -756,7 +782,9 @@ def load_checklist(
                 return checklist, True, f"JD '{jd_path.name}' (cached)"
         if client is None:
             client = build_client()
-        checklist, from_cache = parse_job_description(jd_text, client, use_cache=use_cache)
+        checklist, from_cache = parse_job_description(
+            jd_text, client, use_cache=use_cache, check_cache=False
+        )
         source = f"JD '{jd_path.name}'" + (" (cached)" if from_cache else " (parsed via LLM)")
         return checklist, from_cache, source
 
@@ -764,7 +792,7 @@ def load_checklist(
         if not hr_json_path.exists():
             raise FileNotFoundError(f"HR JSON file not found: {hr_json_path}")
         raw = json.loads(hr_json_path.read_text(encoding="utf-8"))
-        # Support both Phase 3 RES_REV.py keys and JobChecklist keys
+        # Support both Phase 3 EVA_V1.py keys and JobChecklist keys
         normalized = {
             "role": str(raw.get("role", hr_json_path.stem)),
             "required_skills": [str(x) for x in raw.get("required_skills", raw.get("skills", []))],
@@ -790,10 +818,11 @@ def extract_resume_against_checklist(
     checklist: JobChecklist,
     client: Groq,
     use_cache: bool = True,
+    check_cache: bool = True,
 ) -> tuple[ResumeExtraction, bool]:
     checklist_json = checklist.model_dump_json()
     cache_key = make_cache_key("resume", f"{checklist_json}\n---\n{resume_text}")
-    if use_cache:
+    if use_cache and check_cache:
         cached = read_cache(cache_key)
         if cached is not None:
             return ResumeExtraction.model_validate_json(cached), True
@@ -1070,7 +1099,7 @@ def diagnose_single_link(
                         url=link.url,
                         anchor_text=link.anchor_text,
                         source=link.source,
-                        status="suspicious",
+                        status="redirected",
                         http_status=http_status,
                         final_url=next_url,
                         redirect_chain=redirect_chain,
@@ -1776,6 +1805,7 @@ def run_react_extraction(
     use_cache: bool = True,
     max_steps: int = MAX_REACT_STEPS,
     show_trace: bool = False,
+    check_cache: bool = True,
 ) -> tuple[ResumeExtraction, LegitReport, ATSScoreReport, bool, int, list[str], str, list[str]]:
     """Bounded classic text ReAct loop: Thought -> Action -> Observation -> Final Answer."""
     checklist_json = checklist.model_dump_json()
@@ -1783,7 +1813,7 @@ def run_react_extraction(
         "react_text_resume", f"{checklist_json}\n---\n{resume_text}"
     )
 
-    if use_cache:
+    if use_cache and check_cache:
         cached = read_cache(react_cache_key)
         if cached is not None:
             payload = ReactRunPayload.model_validate_json(cached)
@@ -2465,6 +2495,7 @@ def main() -> int:
                         check_network=check_network,
                         use_cache=use_cache,
                         show_trace=not args.json,
+                        check_cache=False,
                     )
                     evaluations.append(
                         score_evaluation(
@@ -2498,6 +2529,7 @@ def main() -> int:
                     checklist=checklist,
                     client=client,
                     use_cache=use_cache,
+                    check_cache=False,
                 )
 
             legit_report = run_legit_tool(

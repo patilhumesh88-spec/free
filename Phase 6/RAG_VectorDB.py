@@ -6,6 +6,7 @@ import json
 import os
 import time
 from pathlib import Path
+from typing import Any
 
 from dotenv import load_dotenv
 import weaviate
@@ -78,8 +79,9 @@ try:
             Property(
                 name="category",
                 data_type=DataType.TEXT,
-                tokenization=Tokenization.FIELD, 
+                tokenization=Tokenization.FIELD,
             ),
+            Property(name="is_active", data_type=DataType.BOOL),
         ],
     )
 
@@ -95,7 +97,7 @@ try:
     knowledge_path = Path(__file__).parent / "knowledge.json"
 
     with open(knowledge_path, "r", encoding="utf-8") as f:
-        documents: list[dict[str, str]] = json.load(f)
+        documents: list[dict[str, Any]] = json.load(f)
 
     print(f"Loaded {len(documents)} documents")
 
@@ -128,7 +130,7 @@ try:
 
     for i, embedding in enumerate(embeddings):
         obj = DataObject(
-            properties=documents[i],  # {"text": ..., "category": ...}
+            properties=documents[i],  # {"text": ..., "category": ..., "is_active": ...}
             vector=embedding.tolist(),
         )
         objects.append(obj)
@@ -139,22 +141,31 @@ try:
     # ============================================================
 
     insert_response = collection.data.insert_many(objects)
+    error_count = len(insert_response.errors) if insert_response.has_errors else 0
     if insert_response.has_errors:
-        print(f"Upload errors: {insert_response.errors}")
+        print(f"Upload errors ({error_count}): {insert_response.errors}")
 
-    print(f"Uploaded {len(objects)} documents to Weaviate!")
+    expected_count = len(objects) - error_count
+    print(f"Uploaded {expected_count}/{len(objects)} documents to Weaviate!")
 
     # Weaviate Cloud (hfresh) indexes vectors asynchronously in the background,
     # so wait a moment until all uploaded vectors are searchable.
-    print("Waiting for Weaviate to finish indexing...")
-    for _ in range(15):
-        indexed = collection.query.near_vector(
-            near_vector=embeddings[0].tolist(),
-            limit=len(objects),
-        ).objects
-        if len(indexed) == len(objects):
-            break
-        time.sleep(1)
+    if expected_count > 0:
+        print("Waiting for Weaviate to finish indexing...")
+        indexed_count = 0
+        for _ in range(15):
+            indexed = collection.query.near_vector(
+                near_vector=embeddings[0].tolist(),
+                limit=expected_count,
+            ).objects
+            indexed_count = len(indexed)
+            if indexed_count >= expected_count:
+                break
+            time.sleep(1)
+        if indexed_count < expected_count:
+            print(
+                f"Warning: Only {indexed_count}/{expected_count} objects were indexed after 15s."
+            )
 
 
     # ============================================================
@@ -162,18 +173,7 @@ try:
     # ============================================================
 
     def search(query: str, top_k: int = 3):
-        # Convert the question into an embedding
-        query_vector = model.encode(query).tolist()
-
-        # Search Weaviate for similar vectors
-        results = collection.query.near_vector(
-            near_vector=query_vector,
-            limit=top_k,
-            return_properties=["text", "category"],
-            return_metadata=MetadataQuery(distance=True),
-        ).objects
-
-        return results
+        return search_with_filter(query, None, top_k=top_k)
 
 
     def search_with_filter(query: str, query_filter=None, top_k: int = 3):
@@ -185,7 +185,7 @@ try:
             near_vector=query_vector,
             limit=top_k,
             filters=query_filter,
-            return_properties=["text", "category"],
+            return_properties=["text", "category", "is_active"],
             return_metadata=MetadataQuery(distance=True),
         ).objects
 
@@ -247,8 +247,11 @@ If the answer is not present in the context, say:
         response = groq_client.chat.completions.create(
             model="openai/gpt-oss-20b",  # repo default (or swap to "llama-3.3-70b-versatile")
             messages=messages,
+            temperature=0,
         )
 
+        if not response.choices:
+            return ""
         return response.choices[0].message.content
 
 

@@ -1,7 +1,7 @@
 [project]
 name = "ai-engineering"
 version = "0.1.0"
-description = "Add your description here"
+description = "AI Engineering learning repo: Groq basics, structured outputs, resume evaluator (EVA), prompt chaining, FastAPI/React chatbot, and RAG with embeddings & Weaviate Cloud."
 readme = "context.md"
 authors = [
     { name = "_humesh7", email = "patilhumesh88@gmail.com" }

@@ -1,22 +1,27 @@
 [
   {
     "text": "Employees receive 24 days of paid leave per year.",
-    "category": "leave"
+    "category": "leave",
+    "is_active": true
   },
   {
     "text": "Employees work from the office on Tuesday, Wednesday and Thursday. Monday and Friday are optional work-from-home days.",
-    "category": "work_policy"
+    "category": "work_policy",
+    "is_active": true
   },
   {
     "text": "Employees receive Rs 3000 per month for gym reimbursement.",
-    "category": "reimbursement"
+    "category": "reimbursement",
+    "is_active": true
   },
   {
     "text": "Employees can claim Rs 2000 per month for home internet.",
-    "category": "reimbursement"
+    "category": "reimbursement",
+    "is_active": true
   },
   {
     "text": "Employees have a 90 day notice period.",
-    "category": "hr_policy"
+    "category": "hr_policy",
+    "is_active": true
   }
 ]

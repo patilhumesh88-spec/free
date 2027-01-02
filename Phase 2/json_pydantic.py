@@ -1,4 +1,3 @@
-import json
 import os
 from typing import Literal
 from dotenv import load_dotenv
@@ -26,7 +25,6 @@ class TicketDetails(BaseModel):
 
 
 schema_dict = TicketDetails.model_json_schema()
-schema = json.dumps(schema_dict, indent=2)
 response_format: ResponseFormat = {
     "type": "json_schema",
     "json_schema": {
@@ -37,13 +35,13 @@ response_format: ResponseFormat = {
 }
 
 text_prompts = [
-    "hello my name is humesh and i have joined the classes of germany but i am unable to keep up and can you please switch me another new class where i can learn and from the start my mail is patilhumesh88@gmail.com and phone no 8822334455",
+    "hello my name is Alice and i have joined the German classes but i am unable to keep up and can you please switch me to another new class where i can learn from the start my mail is alice@example.com and phone no 5550100123",
 ]
 system_prompt = (
     "You are a customer ticket collection system. "
     "Extract only the customer's name, phone number, and reason for raising the ticket "
-    "from the user's message. Return the result strictly as valid JSON matching this schema, "
-    f"using the exact keys `name`, `phone_no`, and `reason_of_raising_ticket`:\n{schema}"
+    "from the user's message. Return the result strictly as valid JSON "
+    "using the exact keys `name`, `phone_no`, and `reason_of_raising_ticket`."
 )
 role: Literal["user"] = "user"
 
@@ -60,6 +58,8 @@ for prompt in text_prompts:
         temperature=temperature,
         response_format=response_format,
     )
+    if not response.choices:
+        raise ValueError("Model returned no choices")
     content = response.choices[0].message.content
     if not content:
         raise ValueError("Model returned an empty response")

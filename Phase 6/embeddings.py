@@ -30,8 +30,11 @@ DOC=[
 DOC_embedd=model.encode(DOC)
 
 
-def cosine_similarity(a,b):
-    return np.dot(a,b)/(np.linalg.norm(a)*np.linalg.norm(b))
+def cosine_similarity(a, b):
+    denom = np.linalg.norm(a) * np.linalg.norm(b)
+    if denom == 0:
+        return 0.0
+    return np.dot(a, b) / denom
 def retrieve(query_embedd):
     scores=[]
     for i,emb in enumerate(DOC_embedd):
@@ -52,13 +55,17 @@ def ask_llm(question: str, context: str):
     response = client.chat.completions.create(
         model=model_groq,
         messages=messages,
+        temperature=0,
     )
+    if not response.choices:
+        return ""
     return response.choices[0].message.content
 
 
-que="how much vacation do i get?"
-query_embedd=model.encode(que)
-score,context=retrieve(query_embedd)
-print(f"Matched ({score:.2f}): {context}")
-answer=ask_llm(que,context)
-print(answer)
+if __name__ == "__main__":
+    que = "how much vacation do i get?"
+    query_embedd = model.encode(que)
+    score, context = retrieve(query_embedd)
+    print(f"Matched ({score:.2f}): {context}")
+    answer = ask_llm(que, context)
+    print(answer)

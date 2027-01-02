@@ -8,7 +8,7 @@ from typing import Literal
 from bs4 import BeautifulSoup
 from docx import Document
 from dotenv import load_dotenv
-from groq import BadRequestError, Groq, RateLimitError
+from groq import APIConnectionError, APIStatusError, BadRequestError, Groq, RateLimitError
 from groq.types.chat import ChatCompletionMessageParam
 from groq.types.chat.completion_create_params import ResponseFormat
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -18,6 +18,7 @@ load_dotenv()
 
 MODEL = "openai/gpt-oss-20b"
 TEMPERATURE = 0
+MAX_RESUME_CHARS = 24_000
 SUPPORTED_EXTENSIONS = {".pdf", ".docx", ".html", ".htm", ".txt"}
 
 # Default HR checklist (edit these lists or pass --hr-json <file.json>)
@@ -74,7 +75,16 @@ def extract_pdf_text(file_path: Path) -> str:
 
 def extract_docx_text(file_path: Path) -> str:
     doc = Document(str(file_path))
-    parts: list[str] = [p.text.strip() for p in doc.paragraphs if p.text.strip()]
+    parts: list[str] = []
+    seen_header_footer: set[str] = set()
+    for section in doc.sections:
+        for area in (section.header, section.footer):
+            for p in area.paragraphs:
+                line = p.text.strip()
+                if line and line not in seen_header_footer:
+                    seen_header_footer.add(line)
+                    parts.append(line)
+    parts.extend(p.text.strip() for p in doc.paragraphs if p.text.strip())
     for table in doc.tables:
         for row in table.rows:
             row_text = " | ".join(
@@ -118,6 +128,12 @@ def extract_resume_text(file_path: Path) -> str:
             f"No readable text found in '{file_path.name}'. "
             "If it is a scanned PDF, please use a text-based PDF, DOCX, or HTML file."
         )
+    if len(text) > MAX_RESUME_CHARS:
+        print(
+            f"Warning: '{file_path.name}' truncated from {len(text)} to {MAX_RESUME_CHARS} chars.",
+            file=sys.stderr,
+        )
+        text = text[:MAX_RESUME_CHARS]
     return text
 
 
@@ -151,7 +167,6 @@ def evaluate_resume(
     client: Groq,
 ) -> ResumeEvaluation:
     schema_dict = ResumeEvaluation.model_json_schema()
-    schema_json = json.dumps(schema_dict, indent=2)
     hr_json = json.dumps(hr_requirements, indent=2)
 
     response_format: ResponseFormat = {
@@ -174,8 +189,7 @@ def evaluate_resume(
         "covers the HR checklist items.\n"
         "4. Assign verdict: 'Strong Match' (75-100), 'Moderate Match' (45-74), or 'Weak Match' (0-44), "
         "and write a concise factual summary.\n"
-        f"HR Checklist:\n{hr_json}\n\n"
-        f"Return strictly valid JSON matching this schema:\n{schema_json}"
+        f"HR Checklist:\n{hr_json}"
     )
 
     role: Literal["user"] = "user"
@@ -190,6 +204,8 @@ def evaluate_resume(
         temperature=TEMPERATURE,
         response_format=response_format,
     )
+    if not response.choices:
+        raise ValueError("Model returned no choices")
     content = response.choices[0].message.content
     if not content:
         raise ValueError("Model returned an empty response")
@@ -262,8 +278,8 @@ def main() -> int:
     except RateLimitError as exc:
         print(f"Rate limit reached on Groq API: {exc}", file=sys.stderr)
         return 1
-    except BadRequestError as exc:
-        print(f"Groq API rejected the request: {exc}", file=sys.stderr)
+    except (BadRequestError, APIConnectionError, APIStatusError) as exc:
+        print(f"Groq API error: {exc}", file=sys.stderr)
         return 1
     except (FileNotFoundError, ValueError, json.JSONDecodeError) as exc:
         print(f"Error: {exc}", file=sys.stderr)
